@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from datetime import date
 
 from . import db, reports
@@ -82,6 +83,9 @@ def main(argv: list[str] | None = None) -> None:
     mp = sub.add_parser("summary", help="resumo mensal")
     mp.add_argument("--month", default=date.today().strftime("%Y-%m"), help="YYYY-MM")
 
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     a = p.parse_args(argv)
     s = Settings.from_env()
     {
