@@ -1,9 +1,13 @@
+import { useState } from "react";
 import type { AppContext } from "../App";
+import { PeopleTotals } from "../components/PeopleTotals";
+import { TagTotals } from "../components/TagTotals";
+import { TxEditor } from "../components/TxEditor";
 import { CategoryBars } from "../components/CategoryBars";
 import { SpendingPace } from "../components/SpendingPace";
 import { TransactionRow } from "../components/TransactionRow";
 import { Card, CardTitle, ErrorBox, Kpi, Loading } from "../components/ui";
-import { api, type CardSummary, type CashflowDay } from "../lib/api";
+import { api, type CardSummary, type CashflowDay, type Transaction } from "../lib/api";
 import { brl, monthName, monthTitle, pct, shiftMonth, signed } from "../lib/format";
 import { PATHS, useLoad } from "../lib/hooks";
 
@@ -19,6 +23,7 @@ function sums(days: CashflowDay[]) {
 export function Overview({ ctx }: { ctx: AppContext }) {
   const { month, today, reloadKey } = ctx;
   const prev = shiftMonth(month, -1);
+  const [editing, setEditing] = useState<Transaction | null>(null);
   const state = useLoad(
     () =>
       Promise.all([
@@ -27,12 +32,17 @@ export function Overview({ ctx }: { ctx: AppContext }) {
         api.cashflow(prev),
         api.transactions({ month, kind: "own_transfer", limit: 500, offset: 0 }),
         api.transactions({ month, limit: 30, offset: 0 }),
+        api.tags(month),
+        api.people(month),
+        api.duplicates(),
       ]),
     [month, reloadKey],
   );
   if (state.kind === "loading") return <Loading />;
   if (state.kind === "error") return <ErrorBox message={state.message} />;
-  const [ov, cf, cfPrev, own, recentPage] = state.data;
+  const [ov, cf, cfPrev, own, recentPage, tags, people, dups] = state.data;
+  const usedTags = tags.filter((t) => t.count > 0);
+  const owedPeople = people.filter((p) => p.owed > 0.005 || p.received > 0.005);
 
   // "até hoje" no mês corrente; mês fechado inteiro nos meses passados
   const isCurrent = today.startsWith(month);
@@ -52,6 +62,23 @@ export function Overview({ ctx }: { ctx: AppContext }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {dups.length > 0 && (
+        <a
+          href={PATHS.duplicates}
+          className="flex items-center gap-3 rounded-2xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm hover:bg-warn/15"
+        >
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-warn/20 font-bold text-warn" aria-hidden="true">
+            !
+          </span>
+          <span className="flex-1">
+            <strong className="font-semibold">
+              {dups.length} {dups.length === 1 ? "possível duplicada" : "possíveis duplicadas"}
+            </strong>{" "}
+            <span className="text-muted">ainda contam nos totais. Revise para os números ficarem certos.</span>
+          </span>
+          <span className="shrink-0 font-semibold text-warn">Revisar →</span>
+        </a>
+      )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Patrimônio líquido" value={signed(nw.total)} tone={nw.total < 0 ? "neg" : "neutral"}>
           <dl className="grid grid-cols-[1fr_auto] gap-x-3">
@@ -74,10 +101,18 @@ export function Overview({ ctx }: { ctx: AppContext }) {
             </span>
           )}
           {scheduled.expenses > 0 && <span className="block">+ {brl(scheduled.expenses)} em parcelas agendadas no mês</span>}
+          {ov.summary.not_mine_out > 0 && (
+            <a href={`${PATHS.transactions}?tipo=not_mine&mes=${month}`} className="block text-warn hover:underline">
+              Fora {brl(ov.summary.not_mine_out)} de outras pessoas
+            </a>
+          )}
         </Kpi>
         <Kpi label="Resultado do mês" value={signed(net)} tone={net < 0 ? "neg" : "pos"}>
           Receita − gasto {until}.
           {ownTotal > 0 && <span className="block">Não conta {brl(ownTotal)} movidos entre suas contas.</span>}
+          {ov.summary.not_mine_in > 0 && (
+            <span className="block">Nem {brl(ov.summary.not_mine_in)} recebidos que eram de outras pessoas.</span>
+          )}
         </Kpi>
       </div>
 
@@ -120,14 +155,34 @@ export function Overview({ ctx }: { ctx: AppContext }) {
           {recent.length ? (
             <ul className="-my-2 divide-y divide-line">
               {recent.map((t) => (
-                <TransactionRow key={t.id} t={t} today={today} compact />
+                <TransactionRow key={t.id} t={t} today={today} compact onOpen={setEditing} />
               ))}
             </ul>
           ) : (
             <p className="text-sm text-muted">Nenhuma transação neste mês.</p>
           )}
+          <p className="mt-3 text-xs text-faint">Clique numa transação para corrigir a categoria ou adicionar tags.</p>
         </Card>
       </div>
+
+      {(usedTags.length > 0 || owedPeople.length > 0) && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {owedPeople.length > 0 && (
+            <Card>
+              <CardTitle aside={monthTitle(month)}>Divisões com outras pessoas</CardTitle>
+              <PeopleTotals people={owedPeople} />
+            </Card>
+          )}
+          {usedTags.length > 0 && (
+            <Card>
+              <CardTitle aside={<a href={PATHS.year} className="text-accent hover:underline">Ver no ano</a>}>Gastos por tag em {monthName(month)}</CardTitle>
+              <TagTotals tags={usedTags} month={month} />
+            </Card>
+          )}
+        </div>
+      )}
+
+      {editing && <TxEditor tx={editing} onClose={() => setEditing(null)} onSaved={ctx.refresh} />}
     </div>
   );
 }

@@ -17,13 +17,22 @@ export type CardSummary = Schemas["CardSummary"];
 export type Portfolio = Schemas["Portfolio"];
 export type Position = Schemas["Position"];
 export type Suggestion = Schemas["Suggestion"];
+export type YearReport = Schemas["YearReport"];
+export type YearCategory = Schemas["YearCategory"];
+export type TagTotal = Schemas["TagTotal"];
+export type PersonTotal = Schemas["PersonTotal"];
+export type DuplicatePair = Schemas["DuplicatePair"];
+export type CategoryOption = Schemas["CategoryOption"];
+export type TransactionEdit = Schemas["TransactionEdit"];
+export type BulkEdit = Schemas["BulkEdit"];
 
 export interface TransactionQuery {
   month?: string;
   account?: string;
   category?: string;
   q?: string;
-  kind?: "expense" | "income" | "own_transfer";
+  kind?: "expense" | "income" | "own_transfer" | "not_mine";
+  tag?: string;
   limit: number;
   offset: number;
 }
@@ -53,6 +62,18 @@ export const api = {
   overview: (month: string) => request<Overview>(`/api/overview${qs({ month })}`),
   cashflow: (month: string) => request<Cashflow>(`/api/cashflow${qs({ month })}`),
   transactions: (q: TransactionQuery) => request<TransactionPage>(`/api/transactions${qs({ ...q })}`),
+  year: (year: number) => request<YearReport>(`/api/year${qs({ year })}`),
+  tags: (period?: string) => request<TagTotal[]>(`/api/tags${qs({ period })}`),
+  duplicates: () => request<DuplicatePair[]>("/api/duplicates"),
+  people: (period?: string) => request<PersonTotal[]>(`/api/people${qs({ period })}`),
+  categoryOptions: () => request<CategoryOption[]>("/api/category-options"),
+  editTransaction: (id: string, edit: TransactionEdit) =>
+    request<Schemas["EditResult"]>(`/api/transactions/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(edit),
+    }),
+  bulkEdit: (edit: BulkEdit) =>
+    request<Schemas["EditResult"]>("/api/transactions/bulk", { method: "POST", body: JSON.stringify(edit) }),
   portfolio: () => request<Portfolio>("/api/portfolio"),
   sync: () => request<SyncResponse>("/api/sync", { method: "POST" }),
   connectToken: (itemId?: string) =>

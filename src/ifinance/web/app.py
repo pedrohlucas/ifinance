@@ -2,20 +2,28 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import db, portfolio, reports
+from ..categories import PT as CATEGORY_PT
 from ..categories import label as category_label
 from ..config import Settings
 from ..pluggy import PluggyClient, PluggyError
 from ..sync import sync_all, sync_item
 from . import schemas as S
+
+# Parâmetros validados na borda: mês fora do formato virava consulta vazia (ou erro 500 em split).
+Month = Annotated[str | None, Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$", description="AAAA-MM")]
+Period = Annotated[str | None, Query(pattern=r"^\d{4}(-(0[1-9]|1[0-2]))?$", description="AAAA ou AAAA-MM")]
+TxKind = Literal["expense", "income", "refund", "own_transfer", "bill_payment", "investment",
+                 "card_funded", "not_mine", "duplicate", "other", "possible_duplicate"]
 
 # Build do frontend (frontend/ -> npm run build). Um app só, roteado no cliente (#/...).
 DIST = Path(__file__).parent / "dist"
@@ -45,12 +53,27 @@ def create_app(settings: Settings | None = None, client: PluggyClient | None = N
     cx()  # cria o schema já na subida
     app = FastAPI(title="iFinance", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 
+    # Um cliente só: reaproveita a apiKey (vale 2h) e as conexões HTTP entre sincronizações.
+    clients: list[PluggyClient] = [client] if client is not None else []
+    sync_lock = threading.Lock()
+
     def pluggy() -> PluggyClient:
-        if client is not None:
-            return client
-        if not s.has_credentials:
-            raise HTTPException(400, "Configure PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET no .env e reinicie o app.")
-        return PluggyClient(s.client_id, s.client_secret, s.base_url)
+        if not clients:
+            if not s.has_credentials:
+                raise HTTPException(400, "Configure PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET no .env e reinicie o app.")
+            clients.append(PluggyClient(s.client_id, s.client_secret, s.base_url))
+        return clients[0]
+
+    @contextmanager
+    def exclusive_sync():
+        """Duas sincronizações ao mesmo tempo gravariam as mesmas linhas e uma apagaria as da outra
+        na reconciliação. A segunda recebe 409 em vez de esperar."""
+        if not sync_lock.acquire(blocking=False):
+            raise HTTPException(409, "Já tem uma sincronização em andamento. Aguarde terminar.")
+        try:
+            yield
+        finally:
+            sync_lock.release()
 
     @app.get("/api/status", response_model=S.Status)
     def status():
@@ -62,17 +85,16 @@ def create_app(settings: Settings | None = None, client: PluggyClient | None = N
         }
 
     @app.get("/api/overview", response_model=S.Overview)
-    def overview(month: str | None = None):
+    def overview(month: Month = None):
         month = month or date.today().strftime("%Y-%m")
         summary = reports.monthly_summary(cx(), month)
         return {
             "month": month,
-            "summary": {k: summary[k] for k in ("income", "expenses", "net")},
+            "summary": {k: summary[k] for k in ("income", "expenses", "net", "not_mine_out", "not_mine_in")},
             "by_category": [
                 {"category": c, "category_label": category_label(c), "total": t}
                 for c, t in summary["by_category"]
             ],
-            "series": reports.monthly_series(cx(), month, 12),
             "net_worth": reports.net_worth(cx()),
             "card": reports.card_summary(cx()),
             "accounts": reports.accounts(cx()),
@@ -80,31 +102,101 @@ def create_app(settings: Settings | None = None, client: PluggyClient | None = N
         }
 
     @app.get("/api/cashflow", response_model=S.Cashflow)
-    def cashflow(month: str | None = None):
+    def cashflow(month: Month = None):
         return reports.daily_cashflow(cx(), month or date.today().strftime("%Y-%m"))
+
+    @app.get("/api/year", response_model=S.YearReport)
+    def year(year: Annotated[int | None, Query(ge=2000, le=2100)] = None):
+        rep = reports.year_report(cx(), year or date.today().year)
+        for row in (*rep["categories"], *rep["biggest"]):
+            row["category_label"] = category_label(row["category"])
+        return rep
 
     @app.get("/api/transactions", response_model=S.TransactionPage)
     def transactions(
-        month: str | None = None, account: str | None = None, category: str | None = None,
-        q: str | None = None, kind: Literal["expense", "income", "own_transfer"] | None = None,
-        limit: int = 50, offset: int = 0,
+        month: Month = None, account: str | None = None, category: str | None = None,
+        q: Annotated[str | None, Query(max_length=100)] = None, kind: TxKind | None = None,
+        tag: str | None = None,
+        limit: Annotated[int, Query(ge=1, le=3000)] = 50, offset: Annotated[int, Query(ge=0)] = 0,
     ):
-        res = reports.search_transactions(cx(), month, account, category, q, kind, min(limit, 3000), offset)
+        """`kind=expense` inclui estornos (abatem o gasto); `kind=possible_duplicate` lista as
+        possíveis duplicatas."""
+        res = reports.search_transactions(cx(), month, account, category, q, kind, tag, limit, offset)
         for r in res["results"]:
             r["category_label"] = category_label(r["category"])
         res["categories"] = [{"value": c, "label": category_label(c)} for c in reports.categories(cx())]
         return res
+
+    @app.patch("/api/transactions/{tx_id}", response_model=S.EditResult)
+    def edit_transaction(tx_id: str, body: S.TransactionEdit):
+        if body.category and body.category not in CATEGORY_PT:
+            raise HTTPException(400, f"Categoria desconhecida: {body.category}")
+        try:
+            n = reports.edit_transaction(
+                cx(), tx_id, body.category, body.reset_category, body.tags, body.same_description, body.not_mine,
+                body.duplicate, body.not_duplicate,
+                None if body.split is None else [(p.person, p.amount) for p in body.split],
+            )
+        except KeyError:
+            raise HTTPException(404, "Transação não encontrada") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"updated": n}
+
+    @app.post("/api/transactions/bulk", response_model=S.EditResult)
+    def bulk_edit(body: S.BulkEdit):
+        if body.category and body.category not in CATEGORY_PT:
+            raise HTTPException(400, f"Categoria desconhecida: {body.category}")
+        if len(body.ids) > 2000:
+            raise HTTPException(400, "Selecione até 2000 transações por vez.")
+        try:
+            n = reports.edit_transactions(
+                cx(), body.ids, body.category, body.reset_category, None, body.add_tags,
+                body.not_mine, body.same_description, body.duplicate, body.not_duplicate,
+            )
+        except KeyError as e:
+            raise HTTPException(404, f"Transação não encontrada: {e.args[0]}") from None
+        return {"updated": n}
+
+    @app.get("/api/duplicates", response_model=list[S.DuplicatePair])
+    def duplicates():
+        """Possíveis duplicatas para revisar: mesma conta, tipo, valor e descrição em até 1 dia.
+        Ainda contam nos totais. Confirme com PATCH {duplicate: true} na `transaction` ou dispense
+        com {not_duplicate: true}."""
+        pairs = reports.duplicates(cx())
+        for p in pairs:
+            for t in p.values():
+                t["category_label"] = category_label(t["category"])
+        return pairs
+
+    @app.get("/api/category-options", response_model=list[S.CategoryOption])
+    def category_options():
+        """Categorias que dá para escolher à mão (rótulos repetidos aparecem uma vez)."""
+        seen: dict[str, str] = {}
+        for key, lbl in CATEGORY_PT.items():
+            seen.setdefault(lbl, key)
+        return sorted(({"value": k, "label": lbl} for lbl, k in seen.items()), key=lambda o: o["label"])
+
+    @app.get("/api/tags", response_model=list[S.TagTotal])
+    def tags(period: Period = None):
+        return reports.tag_totals(cx(), period)
+
+    @app.get("/api/people", response_model=list[S.PersonTotal])
+    def people(period: Period = None):
+        """Com quem você dividiu gastos no período e quanto foi a parte de cada pessoa."""
+        return reports.people_totals(cx(), period)
 
     @app.get("/api/portfolio", response_model=S.Portfolio)
     def get_portfolio():
         return portfolio.portfolio(cx())
 
     @app.post("/api/sync", response_model=S.SyncResponse)
-    def sync(days: int = 90):
+    def sync(days: Annotated[int, Query(ge=1, le=365)] = 90):
         ids = [i for i in db.known_item_ids(cx(), s.item_ids) if not i.startswith("demo-")]
         if not ids:
             raise HTTPException(400, "Nenhuma conexão real ainda. Conecte um banco na aba Conexões.")
-        return {"results": [r.__dict__ for r in sync_all(pluggy(), cx(), ids, days=days)]}
+        with exclusive_sync():
+            return {"results": [r.__dict__ for r in sync_all(pluggy(), cx(), ids, days=days)]}
 
     @app.post("/api/connect-token", response_model=S.ConnectToken)
     def connect_token(item_id: str | None = None):
@@ -115,10 +207,12 @@ def create_app(settings: Settings | None = None, client: PluggyClient | None = N
 
     @app.post("/api/items", response_model=S.SyncResult)
     def add_item(body: S.ItemIn):
-        try:
-            return sync_item(pluggy(), cx(), body.itemId).__dict__
-        except PluggyError as e:
-            raise HTTPException(502, str(e)) from e
+        with exclusive_sync():
+            try:
+                return sync_item(pluggy(), cx(), body.itemId).__dict__
+            except PluggyError as e:
+                cx().rollback()
+                raise HTTPException(502, str(e)) from e
 
     @app.delete("/api/items/{item_id}", response_model=S.Message)
     def remove_item(item_id: str):

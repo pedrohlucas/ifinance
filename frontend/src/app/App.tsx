@@ -4,25 +4,32 @@ import { api, type Status } from "./lib/api";
 import { localToday, monthTitle } from "./lib/format";
 import { PATHS, useRoute, useTheme, type Route } from "./lib/hooks";
 import { Connections } from "./pages/Connections";
+import { Duplicates } from "./pages/Duplicates";
 import { Investments } from "./pages/Investments";
 import { Overview } from "./pages/Overview";
 import { Transactions } from "./pages/Transactions";
+import { Year } from "./pages/Year";
 
 const NAV: { route: Route; label: string; icon: IconName }[] = [
   { route: "overview", label: "Visão geral", icon: "overview" },
+  { route: "year", label: "Ano", icon: "year" },
   { route: "transactions", label: "Transações", icon: "transactions" },
   { route: "investments", label: "Investimentos", icon: "investments" },
 ];
 
 const TITLES: Record<Route, string> = {
   overview: "Visão geral",
+  year: "Seu ano",
   transactions: "Transações",
   investments: "Investimentos",
   connections: "Conexões",
+  duplicates: "Possíveis duplicadas",
 };
 
 export interface AppContext {
   month: string;
+  setMonth: (month: string) => void;
+  year: number;
   today: string;
   status: Status;
   reloadKey: number;
@@ -40,7 +47,8 @@ export function App() {
   const today = useMemo(localToday, []);
   const { route, params } = useRoute();
   const { theme, toggle } = useTheme();
-  const [month, setMonth] = useState(today.slice(0, 7));
+  const [month, setMonth] = useState(params.get("mes") ?? today.slice(0, 7));
+  const [year, setYear] = useState(Number(today.slice(0, 4)));
   const [status, setStatus] = useState<Status | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [syncing, setSyncing] = useState(false);
@@ -49,6 +57,20 @@ export function App() {
   useEffect(() => {
     api.status().then(setStatus).catch((e: unknown) => setNotice({ text: String(e), error: true }));
   }, [reloadKey]);
+
+  // links com ?mes=AAAA-MM (ex.: clique numa célula do Ano) trocam o mês exibido
+  const linkMonth = params.get("mes");
+  useEffect(() => {
+    if (linkMonth && /^\d{4}-\d{2}$/.test(linkMonth)) {
+      setMonth(linkMonth);
+      setYear(Number(linkMonth.slice(0, 4)));
+    }
+  }, [linkMonth]);
+
+  const years = useMemo(() => {
+    const cur = Number(today.slice(0, 4));
+    return [...new Set([cur, ...(status?.months ?? []).map((m) => Number(m.slice(0, 4)))])].filter((y) => y <= cur).sort((a, b) => b - a);
+  }, [status, today]);
 
   const months = useMemo(() => {
     const current = today.slice(0, 7);
@@ -75,7 +97,18 @@ export function App() {
   }
 
   const ctx: AppContext | null = status
-    ? { month, today, status, reloadKey, refresh: () => setReloadKey((k) => k + 1) }
+    ? {
+        month,
+        setMonth: (m: string) => {
+          setMonth(m);
+          setYear(Number(m.slice(0, 4)));
+        },
+        year,
+        today,
+        status,
+        reloadKey,
+        refresh: () => setReloadKey((k) => k + 1),
+      }
     : null;
   const showMonth = route === "overview" || route === "transactions";
   const fresh = freshness(status);
@@ -111,18 +144,24 @@ export function App() {
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
             <h1 className="mr-auto text-xl font-bold tracking-tight">{TITLES[route]}</h1>
             {showMonth && (
-              <select
-                aria-label="Mês"
+              <Stepper
+                label="Mês"
                 value={month}
-                onChange={(e) => setMonth(e.target.value)}
-                className="min-h-9 rounded-lg border border-line bg-surface px-3 text-sm font-medium"
-              >
-                {months.map((m) => (
-                  <option key={m} value={m}>
-                    {monthTitle(m)}
-                  </option>
-                ))}
-              </select>
+                options={months.map((m) => ({ value: m, label: monthTitle(m) }))}
+                onChange={(m) => ctx?.setMonth(m)}
+                prevLabel="Mês anterior"
+                nextLabel="Próximo mês"
+              />
+            )}
+            {route === "year" && (
+              <Stepper
+                label="Ano"
+                value={String(year)}
+                options={years.map((y) => ({ value: String(y), label: String(y) }))}
+                onChange={(y) => setYear(Number(y))}
+                prevLabel="Ano anterior"
+                nextLabel="Próximo ano"
+              />
             )}
             <button
               type="button"
@@ -162,10 +201,14 @@ export function App() {
             <EmptyState />
           ) : route === "overview" ? (
             <Overview ctx={ctx} />
+          ) : route === "year" ? (
+            <Year ctx={ctx} />
           ) : route === "transactions" ? (
             <Transactions ctx={ctx} params={params} />
           ) : route === "investments" ? (
             <Investments ctx={ctx} />
+          ) : route === "duplicates" ? (
+            <Duplicates ctx={ctx} />
           ) : (
             <Connections ctx={ctx} />
           )}
@@ -175,7 +218,7 @@ export function App() {
       {/* barra inferior (celular) */}
       <nav
         aria-label="Principal"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {[...NAV, { route: "connections" as Route, label: "Conexões", icon: "connections" as IconName }].map((n) => (
           <a
@@ -183,12 +226,62 @@ export function App() {
             href={PATHS[n.route]}
             aria-current={route === n.route ? "page" : undefined}
             className={`flex flex-col items-center gap-1 py-2 text-[11px] font-medium ${route === n.route ? "text-accent" : "text-muted"}`}
+            title={n.label}
           >
             <Icon name={n.icon} />
             {n.label}
           </a>
         ))}
       </nav>
+    </div>
+  );
+}
+
+/**
+ * Escolha de período com setas: ‹ Dezembro 2026 ›. As setas andam um passo; o select pula direto.
+ * `options` vem do mais novo para o mais antigo.
+ */
+function Stepper({
+  label,
+  value,
+  options,
+  onChange,
+  prevLabel,
+  nextLabel,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (v: string) => void;
+  prevLabel: string;
+  nextLabel: string;
+}) {
+  const i = options.findIndex((o) => o.value === value);
+  const older = i >= 0 ? options[i + 1] : undefined;
+  const newer = i > 0 ? options[i - 1] : undefined;
+  const btn =
+    "grid size-9 place-items-center text-muted hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-30";
+  return (
+    <div className="flex items-center overflow-hidden rounded-lg border border-line bg-surface">
+      <button type="button" className={btn} aria-label={prevLabel} title={prevLabel} disabled={!older} onClick={() => older && onChange(older.value)}>
+        <Icon name="left" className="size-4" />
+      </button>
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="min-h-9 appearance-none border-x border-line bg-surface px-3 text-center text-sm font-semibold"
+      >
+        {i < 0 && <option value={value}>{value}</option>}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <button type="button" className={btn} aria-label={nextLabel} title={nextLabel} disabled={!newer} onClick={() => newer && onChange(newer.value)}>
+        <Icon name="right" className="size-4" />
+      </button>
     </div>
   );
 }

@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AppContext } from "../App";
+import { BulkBar } from "../components/BulkBar";
+import { Icon } from "../components/Icon";
 import { TransactionRow } from "../components/TransactionRow";
+import { TxEditor } from "../components/TxEditor";
 import { Card, ErrorBox, Loading } from "../components/ui";
 import { api, type Transaction, type TransactionQuery } from "../lib/api";
 import { brl, longDay, monthName } from "../lib/format";
-import { useLoad } from "../lib/hooks";
+import { go, useLoad } from "../lib/hooks";
 
 type Kind = NonNullable<TransactionQuery["kind"]> | "";
 const KINDS: { value: Kind; label: string }[] = [
@@ -12,6 +15,7 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: "expense", label: "Gastos" },
   { value: "income", label: "Receitas" },
   { value: "own_transfer", label: "Entre suas contas" },
+  { value: "not_mine", label: "De outras pessoas" },
 ];
 const PAGE = 300;
 
@@ -21,22 +25,38 @@ export function Transactions({ ctx, params }: { ctx: AppContext; params: URLSear
   const [debouncedQ, setDebouncedQ] = useState("");
   const [kind, setKind] = useState<Kind>((params.get("tipo") as Kind) ?? "");
   const [category, setCategory] = useState(params.get("categoria") ?? "");
+  const [tag, setTag] = useState(params.get("tag") ?? "");
   const [account, setAccount] = useState("");
-  const [allMonths, setAllMonths] = useState(false);
+  const [allMonths, setAllMonths] = useState(params.get("todos") === "1");
+  const [editing, setEditing] = useState<Transaction | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Map<string, Transaction>>(new Map());
+  const [toast, setToast] = useState<string | null>(null);
   const [limit, setLimit] = useState(PAGE);
 
   // filtros vindos de um link (ex.: clique numa categoria na Visão geral)
   useEffect(() => {
     setKind((params.get("tipo") as Kind) ?? "");
     setCategory(params.get("categoria") ?? "");
+    setTag(params.get("tag") ?? "");
+    setAllMonths(params.get("todos") === "1");
   }, [params]);
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQ(q.trim()), 250);
     return () => clearTimeout(id);
   }, [q]);
-  useEffect(() => setLimit(PAGE), [month, debouncedQ, kind, category, account, allMonths]);
+  useEffect(() => {
+    setLimit(PAGE);
+    setSelected(new Map());
+  }, [month, debouncedQ, kind, category, tag, account, allMonths]);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(id);
+  }, [toast]);
 
   const accounts = useLoad(() => api.overview(month).then((o) => o.accounts), [reloadKey]);
+  const tagList = useLoad(() => api.tags(), [reloadKey]);
   const state = useLoad(
     () =>
       api.transactions({
@@ -44,22 +64,57 @@ export function Transactions({ ctx, params }: { ctx: AppContext; params: URLSear
         q: debouncedQ || undefined,
         kind: kind || undefined,
         category: category || undefined,
+        tag: tag || undefined,
         account: account || undefined,
         limit,
         offset: 0,
       }),
-    [month, debouncedQ, kind, category, account, allMonths, limit, reloadKey],
+    [month, debouncedQ, kind, category, tag, account, allMonths, limit, reloadKey],
   );
 
   const page = state.kind === "ready" ? state.data : null;
+  const catLabel = page?.categories.find((c) => c.value === category)?.label ?? category;
+  const accLabel = accounts.kind === "ready" ? (accounts.data.find((a) => a.id === account)?.name ?? account) : account;
+  const active = [
+    kind && { key: "kind", label: KINDS.find((k) => k.value === kind)?.label ?? kind, clear: () => setKind("") },
+    category && { key: "cat", label: catLabel, clear: () => setCategory("") },
+    tag && { key: "tag", label: `#${tag}`, clear: () => setTag("") },
+    account && { key: "acc", label: accLabel ?? "Conta", clear: () => setAccount("") },
+    debouncedQ && { key: "q", label: `“${debouncedQ}”`, clear: () => setQ("") },
+  ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
+  function toggle(t: Transaction) {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (next.has(t.id)) next.delete(t.id);
+      else next.set(t.id, t);
+      return next;
+    });
+  }
+  function selectAll() {
+    const rows = page?.results ?? [];
+    setSelected((prev) => (prev.size === rows.length ? new Map() : new Map(rows.map((t) => [t.id, t]))));
+  }
+  function stopSelecting() {
+    setSelecting(false);
+    setSelected(new Map());
+  }
+  function clearAll() {
+    setKind("");
+    setCategory("");
+    setTag("");
+    setAccount("");
+    setQ("");
+    if (location.hash.includes("?")) go("transactions");
+  }
   const groups = useMemo(() => groupByDay(page?.results ?? []), [page]);
   const totals = useMemo(() => {
     const rows = page?.results ?? [];
     let out = 0, inn = 0;
     for (const t of rows) {
-      if (t.kind === "expense") out += Math.abs(t.amount);
-      else if (t.kind === "refund") out -= Math.abs(t.amount);
-      else if (t.kind === "income") inn += Math.abs(t.amount);
+      const mine = Math.abs(t.amount) * (t.my_share ?? 1); // valor dividido: só a sua parte
+      if (t.kind === "expense") out += mine;
+      else if (t.kind === "refund") out -= mine;
+      else if (t.kind === "income") inn += mine;
     }
     return { out, inn, complete: rows.length === (page?.total ?? 0) };
   }, [page]);
@@ -82,7 +137,7 @@ export function Transactions({ ctx, params }: { ctx: AppContext; params: URLSear
             </button>
           ))}
         </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
           <input
             type="search"
             value={q}
@@ -118,6 +173,21 @@ export function Transactions({ ctx, params }: { ctx: AppContext; params: URLSear
               </option>
             ))}
           </select>
+          <select
+            value={tag}
+            onChange={(e) => setTag(e.target.value)}
+            aria-label="Tag"
+            className="min-h-9 rounded-lg border border-line bg-surface px-3 text-sm"
+          >
+            <option value="">Todas as tags</option>
+            {tag && !(tagList.kind === "ready" && tagList.data.some((t) => t.name === tag)) && <option value={tag}>#{tag}</option>}
+            {tagList.kind === "ready" &&
+              tagList.data.map((t) => (
+                <option key={t.name} value={t.name}>
+                  #{t.name}
+                </option>
+              ))}
+          </select>
           <label className="flex min-h-9 items-center gap-2 px-1 text-sm text-muted">
             <input type="checkbox" checked={allMonths} onChange={(e) => setAllMonths(e.target.checked)} />
             Todos os meses
@@ -125,11 +195,33 @@ export function Transactions({ ctx, params }: { ctx: AppContext; params: URLSear
         </div>
       </Card>
 
+      {active.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 px-1 text-sm">
+          <span className="text-muted">Filtrando por</span>
+          {active.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={f.clear}
+              className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium hover:border-accent hover:text-accent"
+              title="Remover este filtro"
+            >
+              {f.label}
+              <Icon name="close" className="size-3" />
+            </button>
+          ))}
+          <button type="button" onClick={clearAll} className="text-xs font-semibold text-accent hover:underline">
+            Limpar tudo
+          </button>
+        </div>
+      )}
+
       {state.kind === "loading" && <Loading />}
       {state.kind === "error" && <ErrorBox message={state.message} />}
       {page && (
         <>
-          <p className="px-1 text-sm text-muted">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-1">
+          <p className="mr-auto text-sm text-muted">
             <span className="font-semibold text-fg">{page.total}</span> transações
             {allMonths ? " em todos os meses" : ` em ${monthName(month)}`}
             {totals.complete && (totals.out > 0 || totals.inn > 0) && (
@@ -139,6 +231,27 @@ export function Transactions({ ctx, params }: { ctx: AppContext; params: URLSear
               </>
             )}
           </p>
+          {page.results.length > 0 &&
+            (selecting ? (
+              <button type="button" onClick={selectAll} className="text-sm font-semibold text-accent hover:underline">
+                {selected.size === page.results.length ? "Desmarcar todas" : `Selecionar todas (${page.results.length})`}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSelecting(true)}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-medium hover:bg-surface-2"
+              >
+                <Icon name="edit" className="size-4" />
+                Selecionar várias
+              </button>
+            ))}
+          </div>
+          {toast && (
+            <p role="status" className="rounded-lg border border-pos/30 bg-pos/10 px-3 py-2 text-sm text-pos">
+              {toast}
+            </p>
+          )}
 
           {groups.length === 0 ? (
             <Card>
@@ -154,7 +267,14 @@ export function Transactions({ ctx, params }: { ctx: AppContext; params: URLSear
                   </h3>
                   <ul className="divide-y divide-line">
                     {rows.map((t) => (
-                      <TransactionRow key={t.id} t={t} today={today} />
+                      <TransactionRow
+                        key={t.id}
+                        t={t}
+                        today={today}
+                        onOpen={setEditing}
+                        selected={selecting ? selected.has(t.id) : undefined}
+                        onToggle={toggle}
+                      />
                     ))}
                   </ul>
                 </section>
@@ -173,6 +293,20 @@ export function Transactions({ ctx, params }: { ctx: AppContext; params: URLSear
           )}
         </>
       )}
+
+      {selecting && <div className="h-36" aria-hidden="true" />}
+      {selecting && (
+        <BulkBar
+          selected={[...selected.values()]}
+          onCancel={stopSelecting}
+          onDone={(msg) => {
+            setToast(msg);
+            setSelected(new Map());
+            ctx.refresh();
+          }}
+        />
+      )}
+      {editing && <TxEditor tx={editing} onClose={() => setEditing(null)} onSaved={ctx.refresh} />}
     </div>
   );
 }
