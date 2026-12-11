@@ -184,6 +184,11 @@ def create_app(settings: Settings | None = None, client: PluggyClient | None = N
     def tags(period: Period = None):
         return reports.tag_totals(cx(), period)
 
+    @app.get("/api/plan", response_model=S.Plan)
+    def get_plan(ahead: Annotated[int, Query(ge=1, le=36)] = 12):
+        """Base para simular uma compra parcelada: parcelas já assumidas e médias de renda/gasto."""
+        return reports.plan(cx(), ahead)
+
     @app.get("/api/people", response_model=list[S.PersonTotal])
     def people(period: Period = None):
         """Com quem você dividiu gastos no período e quanto foi a parte de cada pessoa."""

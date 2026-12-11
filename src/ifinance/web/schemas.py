@@ -308,3 +308,32 @@ class EditResult(BaseModel):
 
 Transaction.model_rebuild()
 BulkEdit.model_rebuild()
+
+
+class PlanMonth(BaseModel):
+    month: str
+    installments: float  # parcelas já agendadas no mês (sua parte)
+    count: int
+
+
+class InstallmentPlan(BaseModel):
+    description: str
+    monthly: float  # valor da parcela
+    last_month: str  # mês da última parcela (AAAA-MM)
+    remaining: int  # parcelas que faltam
+    total_left: float
+    of: int | None  # total de parcelas da compra
+
+
+class Plan(BaseModel):
+    current_month: str
+    base_months: list[str]  # meses fechados usados nas médias
+    avg_income: float
+    avg_expenses: float
+    avg_installments: float  # parcelas, em média, nesses meses
+    avg_daily: float  # gasto médio sem parcelas ("dia a dia")
+    months: list[PlanMonth]
+    plans: list[InstallmentPlan]
+    credit_limit: float
+    available_credit: float
+    has_card: bool

@@ -25,6 +25,8 @@ export type DuplicatePair = Schemas["DuplicatePair"];
 export type CategoryOption = Schemas["CategoryOption"];
 export type TransactionEdit = Schemas["TransactionEdit"];
 export type BulkEdit = Schemas["BulkEdit"];
+export type Plan = Schemas["Plan"];
+export type InstallmentPlan = Schemas["InstallmentPlan"];
 
 export interface TransactionQuery {
   month?: string;
@@ -66,6 +68,7 @@ export const api = {
   tags: (period?: string) => request<TagTotal[]>(`/api/tags${qs({ period })}`),
   duplicates: () => request<DuplicatePair[]>("/api/duplicates"),
   people: (period?: string) => request<PersonTotal[]>(`/api/people${qs({ period })}`),
+  plan: (ahead = 36) => request<Plan>(`/api/plan${qs({ ahead })}`),
   categoryOptions: () => request<CategoryOption[]>("/api/category-options"),
   editTransaction: (id: string, edit: TransactionEdit) =>
     request<Schemas["EditResult"]>(`/api/transactions/${encodeURIComponent(id)}`, {

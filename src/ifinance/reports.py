@@ -673,3 +673,82 @@ def year_report(conn: sqlite3.Connection, year: int, top: int = 10) -> dict[str,
     for row in biggest:
         row["total"] = round(row["total"], 2)
     return {"year": year, "months": series, "categories": categories, "biggest": biggest}
+
+
+# --- planejamento de compra ---------------------------------------------------
+
+_INSTALLMENT_SUFFIX = re.compile(r"\s+\d{1,2}/\d{1,2}$")
+
+
+def plan(conn: sqlite3.Connection, ahead: int = 12, base: int = 3, today: date | None = None) -> dict[str, Any]:
+    """Base para simular uma compra parcelada nos próximos `ahead` meses.
+
+    - renda e gasto "do dia a dia" = média dos `base` últimos meses fechados; o dia a dia é o gasto
+      sem parcelas (que entram à parte, mês a mês, pelo que já está agendado);
+    - parcelas já assumidas por mês futuro, pelo mês da fatura (bill_date): no cartão, `month` não
+      avança junto com as parcelas, a fatura sim; só a sua parte;
+    - parcelamentos em andamento: valor por mês e em que fatura acabam;
+    - limite disponível do cartão (uma compra parcelada ocupa o valor total do limite).
+    """
+    _ensure(conn)
+    current = (today or date.today()).strftime("%Y-%m")
+    closed = [_shift_month(current, -i) for i in range(base, 0, -1)]
+    future = [_shift_month(current, i) for i in range(1, ahead + 1)]
+    bill_month = "COALESCE(substr(t.bill_date,1,7), t.month)"
+    is_inst = "COALESCE(t.installments,1) > 1"
+
+    # médias dos meses fechados: renda, gasto total, gasto sem parcelas; parcelas pela fatura
+    totals = _month_totals(conn, closed[0], closed[-1])
+    used = [m for m in closed if m in totals and (totals[m]["income"] or totals[m]["expenses"])]
+    n = len(used) or 1
+    daily = {r[0]: r[1] or 0.0 for r in conn.execute(
+        f"""SELECT t.month, SUM({EXPENSE_VALUE}) FROM transactions t
+            WHERE {EXPENSE_WHERE} AND NOT {is_inst} AND t.month BETWEEN ? AND ? GROUP BY t.month""",
+        (closed[0], closed[-1]),
+    )}
+    inst = {r[0]: (r[1] or 0.0, r[2]) for r in conn.execute(
+        f"""SELECT {bill_month} AS bm, SUM({EXPENSE_VALUE}), COUNT(*) FROM transactions t
+            WHERE {EXPENSE_WHERE} AND {is_inst} AND {bill_month} BETWEEN ? AND ? GROUP BY bm""",
+        (closed[0], future[-1]),
+    )}
+    avg = lambda xs: sum(xs) / n  # noqa: E731
+
+    # parcelamentos em andamento: parcelas de faturas futuras, agrupadas pela descrição sem o "3/5"
+    groups: dict[str, dict[str, Any]] = {}
+    for r in conn.execute(
+        f"""SELECT t.description, {bill_month} AS bm, {EXPENSE_VALUE} AS value, t.installments
+            FROM transactions t
+            WHERE {EXPENSE_WHERE} AND {is_inst} AND {bill_month} BETWEEN ? AND ? ORDER BY bm""",
+        (future[0], future[-1]),
+    ):
+        name = _INSTALLMENT_SUFFIX.sub("", r["description"] or "").strip() or "Sem descrição"
+        # mesma loja pode ter duas compras parceladas: separa por nº de parcelas e valor
+        key = f"{name}|{r['installments']}|{round(r['value'])}"  # centavos variam entre parcelas
+        g = groups.setdefault(key, {"description": name, "monthly": 0.0, "last_month": r["bm"],
+                                    "remaining": 0, "total_left": 0.0, "of": r["installments"]})
+        g["remaining"] += 1
+        g["total_left"] += r["value"]
+        g["last_month"] = max(g["last_month"], r["bm"])
+        g["monthly"] = max(g["monthly"], r["value"])
+    plans = sorted(groups.values(), key=lambda g: (-g["monthly"], g["last_month"]))
+    for g in plans:
+        g["monthly"] = round(g["monthly"], 2)
+        g["total_left"] = round(g["total_left"], 2)
+
+    card = card_summary(conn)
+    return {
+        "current_month": current,
+        "base_months": used,
+        "avg_income": round(avg(totals[m]["income"] for m in used), 2),
+        "avg_expenses": round(avg(totals[m]["expenses"] for m in used), 2),
+        "avg_installments": round(avg(inst.get(m, (0.0, 0))[0] for m in used), 2),
+        "avg_daily": round(avg(daily.get(m, 0.0) for m in used), 2),
+        "months": [
+            {"month": m, "installments": round(inst.get(m, (0.0, 0))[0], 2), "count": inst.get(m, (0.0, 0))[1]}
+            for m in future
+        ],
+        "plans": plans,
+        "credit_limit": card["credit_limit"],
+        "available_credit": card["available_credit"],
+        "has_card": card["has_card"],
+    }

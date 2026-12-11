@@ -302,3 +302,35 @@ def test_bulk_split_by_percentage(tmp_path):
     assert c.post("/api/transactions/bulk", json={"ids": [txs[0]["id"]], "split_shares": [{"person": "A", "share": 1.5}]}).status_code == 422
     c.post("/api/transactions/bulk", json={"ids": [t["id"] for t in txs], "split_shares": []})
     assert c.get(f"/api/overview?month={month}").json()["summary"]["expenses"] == before["expenses"]
+
+
+def test_plan_lists_future_installments(tmp_path):
+    from datetime import date
+    from ifinance import db, reports
+    from ifinance.demo import seed
+    conn = db.connect(tmp_path / "t.db")
+    seed(conn)
+    today = date.today()
+    nxt = reports._shift_month(today.strftime("%Y-%m"), 1)
+    acc = conn.execute("SELECT id FROM accounts WHERE type='CREDIT' LIMIT 1").fetchone()[0]
+    for k in (1, 2, 3):  # compra de 3x 100: parcelas nos próximos 3 meses
+        m = reports._shift_month(today.strftime("%Y-%m"), k)
+        conn.execute(
+            "INSERT INTO transactions (id, account_id, date, description, amount, type, category, status, currency, raw,"
+            " day, month, installment, installments) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (f"plan-{k}", acc, f"{m}-10", f"Loja Teste {k}/3", 100.0, "DEBIT", "Shopping", "PENDING", "BRL", "{}",
+             f"{m}-10", m, k, 3),
+        )
+    conn.execute("UPDATE transactions SET kind=NULL")
+    conn.commit()
+    p = reports.plan(conn, 12)
+    assert len(p["months"]) == 12 and p["months"][0]["month"] == nxt
+    assert p["months"][0]["installments"] >= 100 and p["months"][3]["installments"] == 0
+    loja = next(g for g in p["plans"] if g["description"] == "Loja Teste")
+    assert loja["remaining"] == 3 and loja["monthly"] == 100 and loja["total_left"] == 300
+    assert p["avg_daily"] <= p["avg_expenses"]
+
+    c = make(tmp_path)
+    r = c.get("/api/plan?ahead=6")
+    assert r.status_code == 200 and len(r.json()["months"]) == 6
+    assert c.get("/api/plan?ahead=99").status_code == 422

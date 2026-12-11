@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type Route = "overview" | "year" | "transactions" | "investments" | "connections" | "duplicates";
+export type Route = "overview" | "year" | "transactions" | "simulate" | "investments" | "connections" | "duplicates";
 const ROUTES: Record<string, Route> = {
   "": "overview",
   "/": "overview",
   "/ano": "year",
   "/transacoes": "transactions",
+  "/simular": "simulate",
   "/investimentos": "investments",
   "/conexoes": "connections",
   "/duplicadas": "duplicates",
@@ -14,6 +15,7 @@ export const PATHS: Record<Route, string> = {
   overview: "#/",
   year: "#/ano",
   transactions: "#/transacoes",
+  simulate: "#/simular",
   investments: "#/investimentos",
   connections: "#/conexoes",
   duplicates: "#/duplicadas",

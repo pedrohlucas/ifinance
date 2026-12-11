@@ -12,6 +12,7 @@ const PATHS = {
   right: "M9 18l6-6-6-6",
   close: "M18 6 6 18M6 6l12 12",
   edit: "M4 20h4L19 9l-4-4L4 16v4zm9-13 4 4",
+  simulate: "M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.76L21 8H6.2M10 20h.01M17 20h.01",
   sync: "M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7",
 } as const;
 

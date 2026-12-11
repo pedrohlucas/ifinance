@@ -186,6 +186,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Plan
+         * @description Base para simular uma compra parcelada: parcelas já assumidas e médias de renda/gasto.
+         */
+        get: operations["get_plan_api_plan_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/people": {
         parameters: {
             query?: never;
@@ -442,6 +462,21 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** InstallmentPlan */
+        InstallmentPlan: {
+            /** Description */
+            description: string;
+            /** Monthly */
+            monthly: number;
+            /** Last Month */
+            last_month: string;
+            /** Remaining */
+            remaining: number;
+            /** Total Left */
+            total_left: number;
+            /** Of */
+            of: number | null;
+        };
         /** Investment */
         Investment: {
             /** Id */
@@ -542,6 +577,40 @@ export interface components {
             owed: number;
             /** Received */
             received: number;
+        };
+        /** Plan */
+        Plan: {
+            /** Current Month */
+            current_month: string;
+            /** Base Months */
+            base_months: string[];
+            /** Avg Income */
+            avg_income: number;
+            /** Avg Expenses */
+            avg_expenses: number;
+            /** Avg Installments */
+            avg_installments: number;
+            /** Avg Daily */
+            avg_daily: number;
+            /** Months */
+            months: components["schemas"]["PlanMonth"][];
+            /** Plans */
+            plans: components["schemas"]["InstallmentPlan"][];
+            /** Credit Limit */
+            credit_limit: number;
+            /** Available Credit */
+            available_credit: number;
+            /** Has Card */
+            has_card: boolean;
+        };
+        /** PlanMonth */
+        PlanMonth: {
+            /** Month */
+            month: string;
+            /** Installments */
+            installments: number;
+            /** Count */
+            count: number;
         };
         /** Portfolio */
         Portfolio: {
@@ -1166,6 +1235,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TagTotal"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_plan_api_plan_get: {
+        parameters: {
+            query?: {
+                ahead?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
                 };
             };
             /** @description Validation Error */

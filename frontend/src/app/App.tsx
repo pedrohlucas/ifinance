@@ -7,6 +7,7 @@ import { Connections } from "./pages/Connections";
 import { Duplicates } from "./pages/Duplicates";
 import { Investments } from "./pages/Investments";
 import { Overview } from "./pages/Overview";
+import { Simulate } from "./pages/Simulate";
 import { Transactions } from "./pages/Transactions";
 import { Year } from "./pages/Year";
 
@@ -14,6 +15,7 @@ const NAV: { route: Route; label: string; icon: IconName }[] = [
   { route: "overview", label: "Visão geral", icon: "overview" },
   { route: "year", label: "Ano", icon: "year" },
   { route: "transactions", label: "Transações", icon: "transactions" },
+  { route: "simulate", label: "Simular", icon: "simulate" },
   { route: "investments", label: "Investimentos", icon: "investments" },
 ];
 
@@ -21,6 +23,7 @@ const TITLES: Record<Route, string> = {
   overview: "Visão geral",
   year: "Seu ano",
   transactions: "Transações",
+  simulate: "Simular compra",
   investments: "Investimentos",
   connections: "Conexões",
   duplicates: "Possíveis duplicadas",
@@ -205,6 +208,8 @@ export function App() {
             <Year ctx={ctx} />
           ) : route === "transactions" ? (
             <Transactions ctx={ctx} params={params} />
+          ) : route === "simulate" ? (
+            <Simulate ctx={ctx} />
           ) : route === "investments" ? (
             <Investments ctx={ctx} />
           ) : route === "duplicates" ? (
@@ -218,14 +223,14 @@ export function App() {
       {/* barra inferior (celular) */}
       <nav
         aria-label="Principal"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {[...NAV, { route: "connections" as Route, label: "Conexões", icon: "connections" as IconName }].map((n) => (
           <a
             key={n.route}
             href={PATHS[n.route]}
             aria-current={route === n.route ? "page" : undefined}
-            className={`flex flex-col items-center gap-1 py-2 text-[11px] font-medium ${route === n.route ? "text-accent" : "text-muted"}`}
+            className={`flex min-w-0 flex-col items-center gap-1 py-2 text-[10px] font-medium ${route === n.route ? "text-accent" : "text-muted"}`}
             title={n.label}
           >
             <Icon name={n.icon} />
