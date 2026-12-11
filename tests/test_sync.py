@@ -115,3 +115,25 @@ def test_classification_rules():
     assert m["income"] == 5000
     assert m["expenses"] == 100 + 300 - 120 - 50 + 200
     assert dict(m["by_category"]) == {"Shopping": 330, "Transfers": 100}
+
+
+def test_bill_payment_from_bank_is_not_double_counted():
+    from ifinance import db as _db
+    conn = _db.connect(Path(":memory:"))
+    _db.upsert_item(conn, ITEM)
+    for a in ACCOUNTS:
+        _db.upsert_account(conn, a)
+    def tx(i, acc, amount, kind, cat, desc, date="2026-11-30T00:00:00Z", op=None):
+        _db.upsert_transaction(conn, {"id": i, "accountId": acc, "date": date, "description": desc,
+                                      "amount": amount, "type": kind, "category": cat, "operationType": op})
+    tx("compra", "acc-card", 500, "DEBIT", "Shopping", "Loja", date="2026-11-05T00:00:00Z")
+    # a Pluggy categorizou o pagamento pela conta como "Transfers"
+    tx("fatura-conta", "acc-bank", -500, "DEBIT", "Transfers", "Pagamento de fatura", op="OUTROS")
+    tx("fatura-cartao", "acc-card", -500, "CREDIT", "Credit card payment", "Pagamento recebido", op="PAGAMENTO_FATURA")
+    # mesmo valor, descrição genérica, mas casa com o pagamento recebido no cartão (2 dias depois)
+    tx("fatura-pix", "acc-bank", -320, "DEBIT", "Transfers", "Transferência enviada pelo Pix", date="2026-11-10T00:00:00Z")
+    tx("fatura-cartao-2", "acc-card", -320, "CREDIT", "Credit card payment", "Pagamento recebido", date="2026-11-12T00:00:00Z")
+    # Pix comum de mesmo valor longe de qualquer pagamento continua sendo gasto
+    tx("pix-normal", "acc-bank", -320, "DEBIT", "Transfers", "Transferência enviada pelo Pix|FULANO", date="2026-11-25T00:00:00Z")
+    m = reports.monthly_summary(conn, "2026-11")
+    assert m["expenses"] == 500 + 320

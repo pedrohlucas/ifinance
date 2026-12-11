@@ -5,11 +5,16 @@ Projeto pessoal de finanças. Puxa contas, transações e investimentos dos meus
 
 ## O app
 
-Frontend em **TypeScript + HTML + CSS** (sem framework; Vite para compilar), backend em **Python/FastAPI**.
+Frontend em **TypeScript** (Vite), backend em **Python/FastAPI**. Duas telas:
+
+- **`/dashboard`** — painel principal em **React + Tailwind**: saldo em conta, o que entrou e saiu no mês
+  (até hoje, com parcelas agendadas à parte), fluxo de caixa diário e transações recentes. O mês vai na URL
+  (`/dashboard?month=2026-11`).
+- **`/`** — app completo em TypeScript + HTML + CSS sem framework: visão geral, transações e conexões.
 
 ```bash
 cd frontend && npm install && npm run build && cd ..   # uma vez (e após mudar o frontend)
-uv run ifinance web                                    # http://127.0.0.1:8000
+uv run ifinance web                                    # http://127.0.0.1:8000/dashboard
 ```
 
 Desenvolvendo o frontend com recarga automática:
@@ -35,7 +40,8 @@ O CI falha se os tipos estiverem desatualizados.
 Regras de classificação (`src/ifinance/reports.py`, conferidas com dados reais):
 gasto = débitos (conta + cartão) − estornos; receita = créditos em conta que não são estorno
 (salário, Pix recebido, cashback). Ficam de fora: pagamento de fatura, transferência entre contas
-próprias e aplicação/resgate de investimentos. Categorias da Pluggy são traduzidas em `src/ifinance/categories.py`.
+próprias, aplicação/resgate de investimentos e o débito na conta que paga a fatura (que a Pluggy às
+vezes marca como "Transfers" — sem esse cuidado o gasto do cartão conta em dobro). Categorias da Pluggy são traduzidas em `src/ifinance/categories.py`.
 
 ## Como funciona
 

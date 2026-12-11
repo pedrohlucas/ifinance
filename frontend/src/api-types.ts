@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cashflow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cashflow */
+        get: operations["cashflow_api_cashflow_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transactions": {
         parameters: {
             query?: never;
@@ -171,6 +188,28 @@ export interface components {
             credit_limit: number | null;
             /** Available Credit */
             available_credit: number | null;
+        };
+        /** Cashflow */
+        Cashflow: {
+            /** Month */
+            month: string;
+            /** Days */
+            days: components["schemas"]["CashflowDay"][];
+        };
+        /** CashflowDay */
+        CashflowDay: {
+            /** Date */
+            date: string;
+            /** Income */
+            income: number;
+            /** Expenses */
+            expenses: number;
+            /** Income Count */
+            income_count: number;
+            /** Expense Count */
+            expense_count: number;
+            /** Cumulative */
+            cumulative: number;
         };
         /** CategoryOption */
         CategoryOption: {
@@ -420,6 +459,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cashflow_api_cashflow_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Cashflow"];
                 };
             };
             /** @description Validation Error */

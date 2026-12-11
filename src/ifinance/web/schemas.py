@@ -132,3 +132,17 @@ class ItemIn(BaseModel):
 
 class Message(BaseModel):
     ok: str
+
+
+class CashflowDay(BaseModel):
+    date: str
+    income: float
+    expenses: float
+    income_count: int
+    expense_count: int
+    cumulative: float
+
+
+class Cashflow(BaseModel):
+    month: str
+    days: list[CashflowDay]

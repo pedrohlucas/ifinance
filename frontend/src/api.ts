@@ -9,6 +9,9 @@ export type MonthPoint = Schemas["MonthPoint"];
 export type TransactionPage = Schemas["TransactionPage"];
 export type SyncResult = Schemas["SyncResult"];
 export type SyncResponse = Schemas["SyncResponse"];
+export type Cashflow = Schemas["Cashflow"];
+export type CashflowDay = Schemas["CashflowDay"];
+export type Transaction = Schemas["Transaction"];
 
 export interface TransactionQuery {
   month?: string;
@@ -43,6 +46,7 @@ function qs(params: Record<string, string | number | undefined>): string {
 export const api = {
   status: () => request<Status>("/api/status"),
   overview: (month: string) => request<Overview>(`/api/overview${qs({ month })}`),
+  cashflow: (month: string) => request<Cashflow>(`/api/cashflow${qs({ month })}`),
   transactions: (q: TransactionQuery) => request<TransactionPage>(`/api/transactions${qs({ ...q })}`),
   sync: () => request<SyncResponse>("/api/sync", { method: "POST" }),
   connectToken: (itemId?: string) =>

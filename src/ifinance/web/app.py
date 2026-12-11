@@ -67,6 +67,10 @@ def create_app(settings: Settings | None = None, client: PluggyClient | None = N
             "investments": reports.investments(conn),
         }
 
+    @app.get("/api/cashflow", response_model=S.Cashflow)
+    def cashflow(month: str | None = None):
+        return reports.daily_cashflow(conn, month or date.today().strftime("%Y-%m"))
+
     @app.get("/api/transactions", response_model=S.TransactionPage)
     def transactions(
         month: str | None = None, account: str | None = None, category: str | None = None,
@@ -120,6 +124,11 @@ def create_app(settings: Settings | None = None, client: PluggyClient | None = N
     # --- frontend compilado -------------------------------------------
     if (DIST / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+    @app.get("/dashboard", response_class=HTMLResponse, include_in_schema=False)
+    def dashboard():
+        page = DIST / "dashboard.html"
+        return FileResponse(page) if page.exists() else HTMLResponse(NOT_BUILT)
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     def index():

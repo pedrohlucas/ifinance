@@ -7,7 +7,7 @@ from typing import Any
 
 # Regras de classificação (conferidas com dados reais da Pluggy/MeuPluggy):
 #  - Não entram em gasto nem receita: transferência entre contas próprias, pagamento de fatura
-#    e aplicação/resgate de investimentos (não são consumo nem renda).
+#    (inclusive o débito na conta que paga a fatura) e aplicação/resgate de investimentos.
 #  - Estorno = crédito no cartão (exceto pagamento de fatura) ou operationType ESTORNO.
 #    Estornos abatem o gasto da sua categoria e não contam como receita.
 #  - Gasto   = débitos (conta + cartão) − estornos.
@@ -21,7 +21,18 @@ EXCLUDED_CATEGORIES = (
     "Investments",
 )
 _EXCLUDED = ",".join(f"'{c}'" for c in EXCLUDED_CATEGORIES)
-_COUNTED = f"COALESCE(t.category,'') NOT IN ({_EXCLUDED})"
+# Pagamento de fatura feito pela conta: a Pluggy às vezes categoriza como "Transfers".
+# Sem isso o gasto conta em dobro (compras no cartão + a fatura que as paga).
+_IS_BILL_PAYMENT = (
+    "(a.type='BANK' AND t.type='DEBIT' AND ("
+    "LOWER(COALESCE(t.description,'')) LIKE 'pagamento de fatura%' "
+    "OR COALESCE(json_extract(t.raw,'$.operationType'),'')='PAGAMENTO_FATURA' "
+    "OR EXISTS (SELECT 1 FROM transactions c JOIN accounts ca ON ca.id = c.account_id "
+    "WHERE ca.type='CREDIT' AND c.type='CREDIT' AND c.category='Credit card payment' "
+    "AND ABS(ABS(c.amount) - ABS(t.amount)) < 0.01 "
+    "AND ABS(julianday(substr(c.date,1,10)) - julianday(substr(t.date,1,10))) <= 3)))"
+)
+_COUNTED = f"COALESCE(t.category,'') NOT IN ({_EXCLUDED}) AND NOT {_IS_BILL_PAYMENT}"
 _IS_REFUND = "(t.type='CREDIT' AND (a.type='CREDIT' OR COALESCE(json_extract(t.raw,'$.operationType'),'')='ESTORNO'))"
 
 EXPENSE_WHERE = f"{_COUNTED} AND (t.type='DEBIT' OR {_IS_REFUND})"
@@ -155,6 +166,8 @@ def search_transactions(
         """,
         [*params, limit, offset],
     ))
+    for row in rows:
+        row["account"] = short_name(row["account"])
     return {"total": total, "results": rows}
 
 
@@ -213,3 +226,32 @@ def available_months(conn: sqlite3.Connection) -> list[str]:
     return [r[0] for r in conn.execute(
         "SELECT DISTINCT substr(date,1,7) FROM transactions ORDER BY 1 DESC"
     )]
+
+
+def daily_cashflow(conn: sqlite3.Connection, month: str) -> dict[str, Any]:
+    """Entradas e saídas de cada dia do mês (mesmas regras do resumo) + resultado acumulado.
+    Contagens por dia permitem ao frontend separar "até hoje" de "agendado" (parcelas futuras)."""
+    import calendar
+
+    y, m = map(int, month.split("-"))
+    join = "FROM transactions t JOIN accounts a ON a.id = t.account_id"
+    like = (f"{month}%",)
+    outs = {r[0]: (r[1], r[2]) for r in conn.execute(
+        f"SELECT substr(t.date,1,10), SUM({EXPENSE_VALUE}), SUM(t.type='DEBIT') {join} "
+        f"WHERE {EXPENSE_WHERE} AND t.date LIKE ? GROUP BY 1", like)}
+    ins = {r[0]: (r[1], r[2]) for r in conn.execute(
+        f"SELECT substr(t.date,1,10), SUM(ABS(t.amount)), COUNT(*) {join} "
+        f"WHERE {INCOME_WHERE} AND t.date LIKE ? GROUP BY 1", like)}
+
+    days, running = [], 0.0
+    for d in range(1, calendar.monthrange(y, m)[1] + 1):
+        key = f"{month}-{d:02d}"
+        inc, inc_n = ins.get(key, (0.0, 0))
+        exp, exp_n = outs.get(key, (0.0, 0))
+        running += (inc or 0.0) - (exp or 0.0)
+        days.append({
+            "date": key, "income": inc or 0.0, "expenses": exp or 0.0,
+            "income_count": inc_n or 0, "expense_count": exp_n or 0,
+            "cumulative": round(running, 2),
+        })
+    return {"month": month, "days": days}

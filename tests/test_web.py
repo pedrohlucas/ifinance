@@ -71,3 +71,18 @@ def test_demo_reload_is_idempotent(tmp_path):
     first = c.get(f"/api/overview?month={month}").json()["summary"]
     c.post("/api/demo")
     assert c.get(f"/api/overview?month={month}").json()["summary"] == first
+
+
+def test_cashflow_matches_summary(tmp_path):
+    c = make(tmp_path)
+    c.post("/api/demo")
+    month = c.get("/api/status").json()["months"][1]
+    cf = c.get(f"/api/cashflow?month={month}").json()
+    s = c.get(f"/api/overview?month={month}").json()["summary"]
+    assert len(cf["days"]) in (28, 29, 30, 31)
+    assert abs(sum(d["income"] for d in cf["days"]) - s["income"]) < 0.01
+    assert abs(sum(d["expenses"] for d in cf["days"]) - s["expenses"]) < 0.01
+    assert abs(cf["days"][-1]["cumulative"] - s["net"]) < 0.05
+    assert sum(d["income_count"] for d in cf["days"]) >= 1
+    assert sum(d["expense_count"] for d in cf["days"]) >= 1
+    assert c.get("/dashboard").status_code == 200
