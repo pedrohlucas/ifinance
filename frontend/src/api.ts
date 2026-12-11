@@ -1,0 +1,56 @@
+import type { components } from "./api-types";
+
+type Schemas = components["schemas"];
+export type Status = Schemas["Status"];
+export type Item = Schemas["Item"];
+export type Overview = Schemas["Overview"];
+export type Account = Schemas["Account"];
+export type MonthPoint = Schemas["MonthPoint"];
+export type TransactionPage = Schemas["TransactionPage"];
+export type SyncResult = Schemas["SyncResult"];
+export type SyncResponse = Schemas["SyncResponse"];
+
+export interface TransactionQuery {
+  month?: string;
+  account?: string;
+  category?: string;
+  q?: string;
+  kind?: "expense" | "income";
+  limit: number;
+  offset: number;
+}
+
+export class ApiError extends Error {}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...init });
+  const isJson = res.headers.get("content-type")?.includes("json") ?? false;
+  const data: unknown = isJson ? await res.json() : null;
+  if (!res.ok) {
+    const detail = (data as { detail?: unknown } | null)?.detail;
+    throw new ApiError(typeof detail === "string" ? detail : `Erro ${res.status}`);
+  }
+  return data as T;
+}
+
+function qs(params: Record<string, string | number | undefined>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+export const api = {
+  status: () => request<Status>("/api/status"),
+  overview: (month: string) => request<Overview>(`/api/overview${qs({ month })}`),
+  transactions: (q: TransactionQuery) => request<TransactionPage>(`/api/transactions${qs({ ...q })}`),
+  sync: () => request<SyncResponse>("/api/sync", { method: "POST" }),
+  connectToken: (itemId?: string) =>
+    request<Schemas["ConnectToken"]>(`/api/connect-token${qs({ item_id: itemId })}`, { method: "POST" }),
+  addItem: (itemId: string) =>
+    request<SyncResult>("/api/items", { method: "POST", body: JSON.stringify({ itemId }) }),
+  removeItem: (itemId: string) =>
+    request<Schemas["Message"]>(`/api/items/${encodeURIComponent(itemId)}`, { method: "DELETE" }),
+  loadDemo: () => request<Schemas["Message"]>("/api/demo", { method: "POST" }),
+  clearDemo: () => request<Schemas["Message"]>("/api/demo", { method: "DELETE" }),
+};

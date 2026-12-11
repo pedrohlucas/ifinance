@@ -5,3 +5,5 @@ __pycache__/
 .pytest_cache/
 data/
 *.db
+src/ifinance/web/dist/
+frontend/node_modules/

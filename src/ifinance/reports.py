@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import date
 from typing import Any
@@ -42,8 +43,19 @@ def balances(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+_LEGAL_SUFFIX = re.compile(r"\s+(S\.?\s?A\.?|S/A|LTDA\.?|ME|EIRELI)$", re.IGNORECASE)
+
+
+def short_name(name: str | None) -> str | None:
+    """'Nu Pagamentos S.A. - Instituição de Pagamento' -> 'Nu Pagamentos'."""
+    if not name:
+        return name
+    head = name.split(" - ")[0].strip()
+    return _LEGAL_SUFFIX.sub("", head) or name
+
+
 def accounts(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    return _rows(conn.execute(
+    rows = _rows(conn.execute(
         """
         SELECT a.id, a.item_id, i.connector, a.name, a.number, a.type, a.subtype,
                a.balance, a.currency,
@@ -53,16 +65,31 @@ def accounts(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         ORDER BY i.connector, a.type, a.name
         """
     ))
+    for row in rows:
+        row["full_name"] = row["name"]
+        row["name"] = short_name(row["name"])
+    return rows
 
 
 def investments(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    return _rows(conn.execute(
+    """Agrupa aplicações com o mesmo nome (ex.: vários CDBs do mesmo emissor)."""
+    rows = _rows(conn.execute(
         """
-        SELECT v.id, i.connector, v.name, v.type, v.balance, v.currency
+        SELECT MIN(v.id) AS id, i.connector, v.name, v.type,
+               json_extract(MIN(v.raw), '$.subtype') AS subtype,
+               SUM(v.balance) AS balance, MIN(v.currency) AS currency, COUNT(*) AS count
         FROM investments v JOIN items i ON i.id = v.item_id
-        ORDER BY v.balance DESC
+        GROUP BY i.connector, v.name, v.type
+        ORDER BY balance DESC
         """
     ))
+    for row in rows:
+        parts = (row["name"] or "").split(" - ")
+        # 'CDB - NU FINANCEIRA S.A. - SOCIEDADE DE ...' -> 'CDB · Nu Financeira'
+        if len(parts) >= 2:
+            issuer = _LEGAL_SUFFIX.sub("", parts[1].strip()).title()
+            row["name"] = f"{parts[0].strip()} · {issuer}"
+    return rows
 
 
 def items(conn: sqlite3.Connection) -> list[dict[str, Any]]:

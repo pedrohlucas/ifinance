@@ -17,7 +17,7 @@ def make(tmp_path: Path, client=None) -> TestClient:
 def test_index_and_empty_status(tmp_path):
     c = make(tmp_path)
     r = c.get("/")
-    assert r.status_code == 200 and "iFinance" in r.text and "{{CONNECT_SCRIPT}}" not in r.text
+    assert r.status_code == 200 and "iFinance" in r.text
     st = c.get("/api/status").json()
     assert st["items"] == [] and st["has_credentials"]
 

@@ -165,5 +165,10 @@ table.tx { width: 100%; border-collapse: collapse; }
   main { padding: 16px; }
   .kpis { grid-template-columns: minmax(0, 1fr); }
   .kpi .value { font-size: 22px; }
-  .tx .acct, .tx th:nth-child(4) { display: none; }
+  .tx .acct, .tx th:nth-child(4), .tx td:nth-child(3), .tx th:nth-child(3) { display: none; }
+  .filters select { flex: 1 1 100%; }
+  .tx td, .tx th { padding-left: 6px; padding-right: 6px; }
+  .tx td:nth-child(2) { overflow-wrap: anywhere; }
+  .tx .date { font-size: 12px; }
+  .card { padding: 14px; }
 }

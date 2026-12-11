@@ -6,9 +6,6 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-DEFAULT_CONNECT_SCRIPT = "https://cdn.pluggy.ai/pluggy-connect/v2.7.0/pluggy-connect.js"
-
-
 @dataclass(frozen=True)
 class Settings:
     client_id: str = ""
@@ -16,7 +13,6 @@ class Settings:
     item_ids: list[str] = field(default_factory=list)
     base_url: str = "https://api.pluggy.ai"
     db_path: Path = Path("data/ifinance.db")
-    connect_script: str = DEFAULT_CONNECT_SCRIPT
 
     @property
     def has_credentials(self) -> bool:
@@ -31,7 +27,6 @@ class Settings:
             item_ids=[i.strip() for i in os.getenv("PLUGGY_ITEM_IDS", "").split(",") if i.strip()],
             base_url=os.getenv("PLUGGY_BASE_URL", "https://api.pluggy.ai").rstrip("/"),
             db_path=Path(os.getenv("IFINANCE_DB", "data/ifinance.db")),
-            connect_script=os.getenv("PLUGGY_CONNECT_SCRIPT", DEFAULT_CONNECT_SCRIPT),
         )
         if require_credentials and not s.has_credentials:
             raise SystemExit(

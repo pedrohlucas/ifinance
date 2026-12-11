@@ -22,6 +22,14 @@ PT = {
     "Transportation": "Transporte", "Taxi and ride-hailing": "Táxi e apps", "Public transportation": "Transporte público",
     "Car rental": "Aluguel de carro", "Gas stations": "Combustível", "Parking": "Estacionamento",
     "Vehicle maintenance": "Manutenção do veículo", "Insurance": "Seguros", "Pets": "Pets",
+    "Cashback": "Cashback", "Transfer - Internal": "Transferência entre contas", "Sports practice": "Esportes",
+    "Wellness": "Bem-estar", "University": "Faculdade", "Sports goods": "Artigos esportivos",
+    "Cinema, theater and concerts": "Cinema, teatro e shows", "Tax on financial operations": "IOF",
+    "Interests charged": "Juros", "Late payment and overdraft costs": "Multas e cheque especial",
+    "Bookstore": "Livraria", "Gaming": "Games", "Accomodation": "Hospedagem", "Airport and airlines": "Passagens aéreas",
+    "Bicycle": "Bicicleta", "Tolls and in vehicle payment": "Pedágio", "Alimony": "Pensão",
+    "Mortgage": "Financiamento imobiliário", "Kids and toys": "Infantil", "Office supplies": "Papelaria",
+    "Proceeds interests and dividends": "Rendimentos e dividendos",
 }
 
 
