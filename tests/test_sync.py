@@ -161,3 +161,100 @@ def test_card_open_bill_vs_future_installments():
     assert cs["open_bill_month"] == "2027-01"
     assert cs["open_bill"] == 300 and cs["future_installments"] == 600
     assert cs["used_limit"] == 900
+
+
+def test_manual_edits_survive_resync(tmp_path):
+    from ifinance import db, reports
+    from ifinance.pluggy import PluggyClient
+    from ifinance.sync import sync_item
+
+    conn = db.connect(tmp_path / "t.db")
+    client = PluggyClient("id", "secret", transport=make_transport({}))
+    sync_item(client, conn, "item-1")
+    tx_id = conn.execute("SELECT id FROM transactions LIMIT 1").fetchone()[0]
+    reports.edit_transaction(conn, tx_id, "Travel", tags=["viagem"])
+    sync_item(client, conn, "item-1")  # INSERT OR REPLACE nas transações
+    row = conn.execute("SELECT category, category_overridden FROM tx WHERE id=?", (tx_id,)).fetchone()
+    assert tuple(row) == ("Travel", 1)
+    assert reports.tags_for(conn, [tx_id]) == {tx_id: ["viagem"]}
+
+
+def test_resync_drops_transactions_gone_from_pluggy(monkeypatch):
+    """Pendente que o banco reemite com outro ID ao compensar: sem reconciliar, contava 2x."""
+    from datetime import date, timedelta
+    from ifinance.sync import sync_item
+
+    day = (date.today() - timedelta(days=5)).isoformat()
+    old_day = (date.today() - timedelta(days=200)).isoformat()
+    pending = {"id": "p-1", "accountId": "acc-card", "date": f"{day}T00:00:00Z", "description": "Mercado",
+               "amount": 80.0, "type": "DEBIT", "category": "Groceries", "status": "PENDING"}
+    posted = {**pending, "id": "p-1-posted", "status": "POSTED"}
+    monkeypatch.setitem(TXS, "acc-card", [[pending]])
+    client = PluggyClient("id", "secret", transport=make_transport({}))
+    conn = db.connect(Path(":memory:"))
+    sync_item(client, conn, "item-1")
+    # histórico antigo (fora da janela) não pode ser apagado pela reconciliação
+    db.upsert_transaction(conn, {**pending, "id": "antiga", "date": f"{old_day}T00:00:00Z"})
+    reports.edit_transaction(conn, "p-1", tags=["casa"])
+
+    monkeypatch.setitem(TXS, "acc-card", [[posted]])
+    r = sync_item(client, conn, "item-1")
+    assert r.removed == 1
+    ids = {i for (i,) in conn.execute("SELECT id FROM transactions WHERE account_id='acc-card'")}
+    assert ids == {"p-1-posted", "antiga"}
+    assert conn.execute("SELECT COUNT(*) FROM tx_tags WHERE transaction_id='p-1'").fetchone()[0] == 0
+    assert reports.monthly_summary(conn, day[:7])["expenses"] >= 80  # conta uma vez só
+    assert reports.search_transactions(conn, month=day[:7], account_id="acc-card")["total"] == 1
+
+
+def test_resync_replaces_investments(monkeypatch):
+    client = PluggyClient("id", "secret", transport=make_transport({}))
+    conn = db.connect(Path(":memory:"))
+    sync_item_ = __import__("ifinance.sync", fromlist=["sync_item"]).sync_item
+    sync_item_(client, conn, "item-1")
+    conn.execute("INSERT INTO investments VALUES ('resgatado','item-1','CDB velho','FIXED_INCOME',500,'BRL','{}')")
+    sync_item_(client, conn, "item-1")
+    assert [r[0] for r in conn.execute("SELECT id FROM investments")] == ["inv1"]
+
+
+def test_empty_response_does_not_wipe_window(monkeypatch):
+    from ifinance.sync import sync_item
+    client = PluggyClient("id", "secret", transport=make_transport({}))
+    conn = db.connect(Path(":memory:"))
+    sync_item(client, conn, "item-1")
+    monkeypatch.setitem(TXS, "acc-bank", [[]])
+    assert sync_item(client, conn, "item-1").removed == 0
+    assert conn.execute("SELECT COUNT(*) FROM transactions WHERE account_id='acc-bank'").fetchone()[0] == 2
+
+
+def test_pix_no_credito_not_double_counted():
+    conn = db.connect(Path(":memory:"))
+    db.upsert_item(conn, ITEM)
+    for a in ACCOUNTS:
+        db.upsert_account(conn, a)
+    def tx(i, acc, amount, kind, cat, desc, op=None):
+        db.upsert_transaction(conn, {"id": i, "accountId": acc, "date": "2026-11-30T20:41:00Z", "description": desc,
+                                     "amount": amount, "type": kind, "category": cat, "operationType": op})
+    tx("recarga", "acc-bank", 57.57, "CREDIT", "Transfer - Internal",
+       "Valor adicionado na conta por cartão de crédito | Valor adicionado para PIX no Crédito",
+       op="TRANSFERENCIA_MESMA_INSTITUICAO")
+    tx("pix", "acc-bank", -57.57, "DEBIT", "Telecommunications", "Transferência enviada|TELEFONICA BRASIL S.A.", op="PIX")
+    tx("cartao", "acc-card", 60.33, "DEBIT", "Telecommunications", "TELEFONICA BRAS")
+    m = reports.monthly_summary(conn, "2026-11")
+    assert m["expenses"] == 60.33 and m["income"] == 0
+    [row] = reports.search_transactions(conn, kind="card_funded")["results"]
+    assert row["id"] == "pix" and row["linked_id"] == "recarga"
+
+
+def test_classification_follows_manual_category():
+    """Categoria manual muda o kind: um Pix marcado como transferência própria sai do gasto."""
+    conn = db.connect(Path(":memory:"))
+    db.upsert_item(conn, ITEM)
+    db.upsert_account(conn, ACCOUNTS[0])
+    db.upsert_transaction(conn, {"id": "pix", "accountId": "acc-bank", "date": "2026-11-10T00:00:00Z",
+                                 "description": "Pix para mim", "amount": -400.0, "type": "DEBIT", "category": "Transfers"})
+    assert reports.monthly_summary(conn, "2026-11")["expenses"] == 400
+    reports.edit_transaction(conn, "pix", "Same person transfer")
+    assert reports.monthly_summary(conn, "2026-11")["expenses"] == 0
+    reports.edit_transaction(conn, "pix", reset_category=True)
+    assert reports.monthly_summary(conn, "2026-11")["expenses"] == 400

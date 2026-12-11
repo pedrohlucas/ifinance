@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/year": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Year */
+        get: operations["year_api_year_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/transactions": {
         parameters: {
             query?: never;
@@ -62,8 +79,125 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Transactions */
+        /**
+         * Transactions
+         * @description `kind=expense` inclui estornos (abatem o gasto); `kind=possible_duplicate` lista as
+         *     possíveis duplicatas.
+         */
         get: operations["transactions_api_transactions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/{tx_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit Transaction */
+        patch: operations["edit_transaction_api_transactions__tx_id__patch"];
+        trace?: never;
+    };
+    "/api/transactions/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bulk Edit */
+        post: operations["bulk_edit_api_transactions_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Duplicates
+         * @description Possíveis duplicatas para revisar: mesma conta, tipo, valor e descrição em até 1 dia.
+         *     Ainda contam nos totais. Confirme com PATCH {duplicate: true} na `transaction` ou dispense
+         *     com {not_duplicate: true}.
+         */
+        get: operations["duplicates_api_duplicates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/category-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Category Options
+         * @description Categorias que dá para escolher à mão (rótulos repetidos aparecem uma vez).
+         */
+        get: operations["category_options_api_category_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tags */
+        get: operations["tags_api_tags_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People
+         * @description Com quem você dividiu gastos no período e quanto foi a parte de cada pessoa.
+         */
+        get: operations["people_api_people_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -206,6 +340,31 @@ export interface components {
             /** Available Credit */
             available_credit: number | null;
         };
+        /** BulkEdit */
+        BulkEdit: {
+            /** Ids */
+            ids: string[];
+            /** Category */
+            category?: string | null;
+            /**
+             * Reset Category
+             * @default false
+             */
+            reset_category: boolean;
+            /** Add Tags */
+            add_tags?: string[] | null;
+            /** Not Mine */
+            not_mine?: boolean | null;
+            /**
+             * Same Description
+             * @default false
+             */
+            same_description: boolean;
+            /** Duplicate */
+            duplicate?: boolean | null;
+            /** Not Duplicate */
+            not_duplicate?: boolean | null;
+        };
         /** CardSummary */
         CardSummary: {
             /** Open Bill */
@@ -266,6 +425,16 @@ export interface components {
             /** Accesstoken */
             accessToken: string;
         };
+        /** DuplicatePair */
+        DuplicatePair: {
+            transaction: components["schemas"]["Transaction"];
+            original: components["schemas"]["Transaction"];
+        };
+        /** EditResult */
+        EditResult: {
+            /** Updated */
+            updated: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -323,6 +492,16 @@ export interface components {
             expenses: number;
             /** Net */
             net: number;
+            /**
+             * Not Mine Out
+             * @default 0
+             */
+            not_mine_out: number;
+            /**
+             * Not Mine In
+             * @default 0
+             */
+            not_mine_in: number;
         };
         /** NetWorth */
         NetWorth: {
@@ -344,14 +523,23 @@ export interface components {
             summary: components["schemas"]["Summary"];
             /** By Category */
             by_category: components["schemas"]["CategoryTotal"][];
-            /** Series */
-            series: components["schemas"]["MonthPoint"][];
             net_worth: components["schemas"]["NetWorth"];
             card: components["schemas"]["CardSummary"];
             /** Accounts */
             accounts: components["schemas"]["Account"][];
             /** Investments */
             investments: components["schemas"]["Investment"][];
+        };
+        /** PersonTotal */
+        PersonTotal: {
+            /** Person */
+            person: string;
+            /** Count */
+            count: number;
+            /** Owed */
+            owed: number;
+            /** Received */
+            received: number;
         };
         /** Portfolio */
         Portfolio: {
@@ -426,6 +614,13 @@ export interface components {
             /** Value */
             value: number;
         };
+        /** SplitPart */
+        SplitPart: {
+            /** Person */
+            person: string;
+            /** Amount */
+            amount: number;
+        };
         /** Status */
         Status: {
             /** Has Credentials */
@@ -457,6 +652,16 @@ export interface components {
             expenses: number;
             /** Net */
             net: number;
+            /**
+             * Not Mine Out
+             * @default 0
+             */
+            not_mine_out: number;
+            /**
+             * Not Mine In
+             * @default 0
+             */
+            not_mine_in: number;
         };
         /** SyncResponse */
         SyncResponse: {
@@ -484,8 +689,34 @@ export interface components {
              * @default 0
              */
             investments: number;
+            /**
+             * Removed
+             * @default 0
+             */
+            removed: number;
             /** Error */
             error?: string | null;
+        };
+        /** TagTotal */
+        TagTotal: {
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+            /** Expenses */
+            expenses: number;
+            /** Income */
+            income: number;
+            /**
+             * Not Mine Out
+             * @default 0
+             */
+            not_mine_out: number;
+            /**
+             * Not Mine In
+             * @default 0
+             */
+            not_mine_in: number;
         };
         /** Transaction */
         Transaction: {
@@ -515,11 +746,62 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "expense" | "income" | "refund" | "own_transfer" | "bill_payment" | "investment" | "other";
+            kind: "expense" | "income" | "refund" | "own_transfer" | "bill_payment" | "investment" | "card_funded" | "not_mine" | "duplicate" | "other";
+            /** Linked Id */
+            linked_id?: string | null;
+            /** Duplicate Of */
+            duplicate_of?: string | null;
             /** Installment */
             installment?: number | null;
             /** Installments */
             installments?: number | null;
+            /** Bank Category */
+            bank_category?: string | null;
+            /**
+             * Category Overridden
+             * @default false
+             */
+            category_overridden: boolean;
+            /**
+             * Tags
+             * @default []
+             */
+            tags: string[];
+            /**
+             * My Share
+             * @default 1
+             */
+            my_share: number;
+            /**
+             * Splits
+             * @default []
+             */
+            splits: components["schemas"]["SplitPart"][];
+        };
+        /** TransactionEdit */
+        TransactionEdit: {
+            /** Category */
+            category?: string | null;
+            /**
+             * Reset Category
+             * @default false
+             */
+            reset_category: boolean;
+            /** Tags */
+            tags?: string[] | null;
+            /**
+             * Same Description
+             * @default false
+             */
+            same_description: boolean;
+            /** Not Mine */
+            not_mine?: boolean | null;
+            /** Duplicate */
+            duplicate?: boolean | null;
+            /** Not Duplicate */
+            not_duplicate?: boolean | null;
+            /** Split */
+            split?: components["schemas"]["SplitPart"][] | null;
         };
         /** TransactionPage */
         TransactionPage: {
@@ -542,6 +824,48 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** YearCategory */
+        YearCategory: {
+            /** Category */
+            category: string;
+            /** Category Label */
+            category_label: string;
+            /** Total */
+            total: number;
+            /** Months */
+            months: number[];
+        };
+        /**
+         * YearPayee
+         * @description Para onde foi o dinheiro no ano, agrupado pela descrição (loja, pessoa, parcela).
+         */
+        YearPayee: {
+            /** Description */
+            description: string;
+            /** Count */
+            count: number;
+            /** Total */
+            total: number;
+            /** Largest */
+            largest: number;
+            /** Last Date */
+            last_date: string;
+            /** Category */
+            category: string;
+            /** Category Label */
+            category_label: string;
+        };
+        /** YearReport */
+        YearReport: {
+            /** Year */
+            year: number;
+            /** Months */
+            months: components["schemas"]["MonthPoint"][];
+            /** Categories */
+            categories: components["schemas"]["YearCategory"][];
+            /** Biggest */
+            biggest: components["schemas"]["YearPayee"][];
         };
     };
     responses: never;
@@ -575,6 +899,7 @@ export interface operations {
     overview_api_overview_get: {
         parameters: {
             query?: {
+                /** @description AAAA-MM */
                 month?: string | null;
             };
             header?: never;
@@ -606,6 +931,7 @@ export interface operations {
     cashflow_api_cashflow_get: {
         parameters: {
             query?: {
+                /** @description AAAA-MM */
                 month?: string | null;
             };
             header?: never;
@@ -634,14 +960,47 @@ export interface operations {
             };
         };
     };
+    year_api_year_get: {
+        parameters: {
+            query?: {
+                year?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     transactions_api_transactions_get: {
         parameters: {
             query?: {
+                /** @description AAAA-MM */
                 month?: string | null;
                 account?: string | null;
                 category?: string | null;
                 q?: string | null;
-                kind?: ("expense" | "income" | "own_transfer") | null;
+                kind?: ("expense" | "income" | "refund" | "own_transfer" | "bill_payment" | "investment" | "card_funded" | "not_mine" | "duplicate" | "other" | "possible_duplicate") | null;
+                tag?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -658,6 +1017,178 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransactionPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_transaction_api_transactions__tx_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tx_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransactionEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_edit_api_transactions_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicates_api_duplicates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicatePair"][];
+                };
+            };
+        };
+    };
+    category_options_api_category_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryOption"][];
+                };
+            };
+        };
+    };
+    tags_api_tags_get: {
+        parameters: {
+            query?: {
+                /** @description AAAA ou AAAA-MM */
+                period?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagTotal"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    people_api_people_get: {
+        parameters: {
+            query?: {
+                /** @description AAAA ou AAAA-MM */
+                period?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonTotal"][];
                 };
             };
             /** @description Validation Error */

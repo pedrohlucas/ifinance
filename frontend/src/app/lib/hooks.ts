@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type Route = "overview" | "transactions" | "investments" | "connections";
+export type Route = "overview" | "year" | "transactions" | "investments" | "connections" | "duplicates";
 const ROUTES: Record<string, Route> = {
   "": "overview",
   "/": "overview",
+  "/ano": "year",
   "/transacoes": "transactions",
   "/investimentos": "investments",
   "/conexoes": "connections",
+  "/duplicadas": "duplicates",
 };
 export const PATHS: Record<Route, string> = {
   overview: "#/",
+  year: "#/ano",
   transactions: "#/transacoes",
   investments: "#/investimentos",
   connections: "#/conexoes",
+  duplicates: "#/duplicadas",
 };
 
 function parseHash(): { route: Route; params: URLSearchParams } {

@@ -26,6 +26,8 @@ class Summary(BaseModel):
     income: float
     expenses: float
     net: float
+    not_mine_out: float = 0  # saídas marcadas como de outra pessoa (fora do gasto)
+    not_mine_in: float = 0  # entradas marcadas como de outra pessoa (fora da receita)
 
 
 class CategoryTotal(BaseModel):
@@ -39,6 +41,8 @@ class MonthPoint(BaseModel):
     income: float
     expenses: float
     net: float
+    not_mine_out: float = 0
+    not_mine_in: float = 0
 
 
 class NetWorth(BaseModel):
@@ -89,7 +93,6 @@ class Overview(BaseModel):
     month: str
     summary: Summary
     by_category: list[CategoryTotal]
-    series: list[MonthPoint]
     net_worth: NetWorth
     card: CardSummary
     accounts: list[Account]
@@ -108,10 +111,18 @@ class Transaction(BaseModel):
     account: str | None
     account_type: str | None
     connector: str | None
-    # expense | income | refund | own_transfer | bill_payment | investment | other
-    kind: Literal["expense", "income", "refund", "own_transfer", "bill_payment", "investment", "other"]
+    # Como a transação entra nos totais (ver classify.py). Só expense/refund/income contam.
+    kind: Literal["expense", "income", "refund", "own_transfer", "bill_payment", "investment",
+                  "card_funded", "not_mine", "duplicate", "other"]
+    linked_id: str | None = None  # fatura paga por este débito / recarga do Pix no crédito
+    duplicate_of: str | None = None  # possível duplicata desta transação (ainda conta: revisar)
     installment: int | None = None
     installments: int | None = None
+    bank_category: str | None = None  # categoria original da Pluggy
+    category_overridden: bool = False  # True quando o usuário trocou a categoria
+    tags: list[str] = []
+    my_share: float = 1  # fração sua quando o valor é dividido com outras pessoas
+    splits: list["SplitPart"] = []  # parte de cada outra pessoa, em reais
 
 
 class CategoryOption(BaseModel):
@@ -131,6 +142,7 @@ class SyncResult(BaseModel):
     accounts: int = 0
     transactions: int = 0
     investments: int = 0
+    removed: int = 0  # transações que sumiram da Pluggy (pendente que mudou de ID ao compensar)
     error: str | None = None
 
 
@@ -209,3 +221,83 @@ class Portfolio(BaseModel):
     next_maturity: str | None
     positions: list[Position]
     suggestions: list[Suggestion]
+
+
+class YearCategory(BaseModel):
+    category: str
+    category_label: str
+    total: float
+    months: list[float]  # 12 valores, janeiro..dezembro
+
+
+class YearPayee(BaseModel):
+    """Para onde foi o dinheiro no ano, agrupado pela descrição (loja, pessoa, parcela)."""
+    description: str
+    count: int
+    total: float
+    largest: float
+    last_date: str
+    category: str
+    category_label: str
+
+
+class YearReport(BaseModel):
+    year: int
+    months: list[MonthPoint]
+    categories: list[YearCategory]
+    biggest: list[YearPayee]
+
+
+class TagTotal(BaseModel):
+    name: str
+    count: int  # transações com a tag no período
+    expenses: float
+    income: float
+    not_mine_out: float = 0  # marcado "de outra pessoa" (ex.: #mãe = quanto foi dela)
+    not_mine_in: float = 0
+
+
+class SplitPart(BaseModel):
+    person: str
+    amount: float  # em reais, positivo
+
+
+class PersonTotal(BaseModel):
+    person: str
+    count: int  # transações divididas com essa pessoa no período
+    owed: float  # parte dela nos seus gastos (o que ela te deve)
+    received: float  # parte dela em entradas (dinheiro que era dela)
+
+
+class TransactionEdit(BaseModel):
+    category: str | None = None  # nova categoria (chave da Pluggy, ex.: "Groceries")
+    reset_category: bool = False  # volta para a categoria do banco
+    tags: list[str] | None = None  # substitui as tags desta transação
+    same_description: bool = False  # aplica categoria/"não é minha" às outras com a mesma descrição
+    not_mine: bool | None = None  # True: é de outra pessoa (sai dos totais); False: volta a contar
+    duplicate: bool | None = None  # True: confirma duplicada (sai dos totais); False: desfaz
+    not_duplicate: bool | None = None  # True: dispensa o aviso de possível duplicata
+    split: list[SplitPart] | None = None  # divide com outras pessoas; [] desfaz; sua parte é o resto
+
+
+class BulkEdit(BaseModel):
+    ids: list[str]
+    category: str | None = None
+    reset_category: bool = False
+    add_tags: list[str] | None = None  # acrescenta, sem tirar as tags que já existem
+    not_mine: bool | None = None
+    same_description: bool = False
+    duplicate: bool | None = None
+    not_duplicate: bool | None = None
+
+
+class DuplicatePair(BaseModel):
+    transaction: Transaction  # a mais recente — é ela que sai dos totais se confirmar
+    original: Transaction
+
+
+class EditResult(BaseModel):
+    updated: int
+
+
+Transaction.model_rebuild()

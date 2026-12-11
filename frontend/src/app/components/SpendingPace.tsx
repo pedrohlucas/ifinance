@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { niceTicks } from "../lib/chart";
 import { brl, brlCompact, monthName } from "../lib/format";
 
 interface Props {
@@ -132,12 +133,3 @@ function Row({ color, label, value }: { color: string; label: string; value: num
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-function niceTicks(max: number): number[] {
-  const raw = max / 4;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
-  const out: number[] = [];
-  for (let v = 0; v <= max; v += step) out.push(v);
-  return out;
-}

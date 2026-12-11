@@ -71,15 +71,53 @@ export function Button({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition disabled:cursor-progress disabled:opacity-60 ${cls}`}
+      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${cls}`}
     >
       {children}
     </button>
   );
 }
 
+/** Esqueleto no lugar dos cards enquanto carrega: a página não "pula" quando os dados chegam. */
 export function Loading({ label = "Carregando…" }: { label?: string }) {
-  return <p className="py-16 text-center text-muted">{label}</p>;
+  const block = "animate-pulse rounded-2xl border border-line bg-surface";
+  return (
+    <div className="flex flex-col gap-4" role="status" aria-label={label}>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={`${block} h-32`} />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className={`${block} h-80 lg:col-span-2`} />
+        <div className={`${block} h-80`} />
+      </div>
+    </div>
+  );
+}
+
+/** Etiqueta de tag (#viagem). Com `onRemove`, vira um chip removível. */
+export function TagChip({ name, onRemove, onClick }: { name: string; onRemove?: () => void; onClick?: () => void }) {
+  const base = "inline-flex max-w-40 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent";
+  const label = <span className="truncate">#{name}</span>;
+  if (onRemove)
+    return (
+      <span className={base}>
+        {label}
+        <button type="button" onClick={onRemove} aria-label={`Remover tag ${name}`} className="-mr-1 rounded-full p-0.5 hover:bg-accent/20">
+          <svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      </span>
+    );
+  if (onClick)
+    return (
+      <button type="button" onClick={onClick} className={`${base} hover:border-accent`}>
+        {label}
+      </button>
+    );
+  return <span className={base}>{label}</span>;
 }
 
 export function ErrorBox({ message }: { message: string }) {
