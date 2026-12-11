@@ -4,20 +4,28 @@ import sqlite3
 from datetime import date
 from typing import Any
 
-# Regras de classificação (validar com dados reais):
-#  - gasto   = transação DEBIT (conta ou cartão), valor absoluto
-#  - receita = transação CREDIT em conta BANK (crédito no cartão = estorno/pagamento de fatura)
-#  - transferências entre contas próprias e pagamento de fatura não são gasto de consumo
-INTERNAL_CATEGORIES = (
-    "Transfer - Same ownership",
-    "Credit card payment",
-    "Transfers",
+# Regras de classificação (conferidas com dados reais da Pluggy/MeuPluggy):
+#  - Não entram em gasto nem receita: transferência entre contas próprias, pagamento de fatura
+#    e aplicação/resgate de investimentos (não são consumo nem renda).
+#  - Estorno = crédito no cartão (exceto pagamento de fatura) ou operationType ESTORNO.
+#    Estornos abatem o gasto da sua categoria e não contam como receita.
+#  - Gasto   = débitos (conta + cartão) − estornos.
+#  - Receita = créditos em conta bancária que não são estorno (salário, Pix recebido, cashback…).
+#  Valores: na conta o débito vem negativo; no cartão vem positivo — por isso usamos ABS().
+EXCLUDED_CATEGORIES = (
     "Same person transfer",
+    "Transfer - Same ownership",
+    "Transfer - Internal",
+    "Credit card payment",
+    "Investments",
 )
-_INTERNAL_SQL = ",".join("?" * len(INTERNAL_CATEGORIES))
+_EXCLUDED = ",".join(f"'{c}'" for c in EXCLUDED_CATEGORIES)
+_COUNTED = f"COALESCE(t.category,'') NOT IN ({_EXCLUDED})"
+_IS_REFUND = "(t.type='CREDIT' AND (a.type='CREDIT' OR COALESCE(json_extract(t.raw,'$.operationType'),'')='ESTORNO'))"
 
-EXPENSE_WHERE = f"t.type='DEBIT' AND COALESCE(t.category,'') NOT IN ({_INTERNAL_SQL})"
-INCOME_WHERE = f"t.type='CREDIT' AND a.type='BANK' AND COALESCE(t.category,'') NOT IN ({_INTERNAL_SQL})"
+EXPENSE_WHERE = f"{_COUNTED} AND (t.type='DEBIT' OR {_IS_REFUND})"
+EXPENSE_VALUE = "CASE WHEN t.type='DEBIT' THEN ABS(t.amount) ELSE -ABS(t.amount) END"
+INCOME_WHERE = f"{_COUNTED} AND t.type='CREDIT' AND a.type='BANK' AND NOT {_IS_REFUND}"
 
 
 def _rows(cur: sqlite3.Cursor) -> list[dict[str, Any]]:
@@ -105,9 +113,9 @@ def search_transactions(
     if q:
         where.append("t.description LIKE ?"); params.append(f"%{q}%")
     if kind == "expense":
-        where.append(EXPENSE_WHERE); params.extend(INTERNAL_CATEGORIES)
+        where.append(EXPENSE_WHERE)
     elif kind == "income":
-        where.append(INCOME_WHERE); params.extend(INTERNAL_CATEGORIES)
+        where.append(INCOME_WHERE)
     w = " AND ".join(where)
     base = f"FROM transactions t JOIN accounts a ON a.id = t.account_id JOIN items i ON i.id = a.item_id WHERE {w}"
     total = conn.execute(f"SELECT COUNT(*) {base}", params).fetchone()[0]
@@ -134,20 +142,20 @@ def monthly_summary(conn: sqlite3.Connection, month: str) -> dict[str, Any]:
     like = f"{month}%"
     join = "FROM transactions t JOIN accounts a ON a.id = t.account_id"
     expenses = conn.execute(
-        f"SELECT COALESCE(SUM(ABS(t.amount)),0) {join} WHERE {EXPENSE_WHERE} AND t.date LIKE ?",
-        (*INTERNAL_CATEGORIES, like),
+        f"SELECT COALESCE(SUM({EXPENSE_VALUE}),0) {join} WHERE {EXPENSE_WHERE} AND t.date LIKE ?",
+        (like,),
     ).fetchone()[0]
     income = conn.execute(
         f"SELECT COALESCE(SUM(ABS(t.amount)),0) {join} WHERE {INCOME_WHERE} AND t.date LIKE ?",
-        (*INTERNAL_CATEGORIES, like),
+        (like,),
     ).fetchone()[0]
     by_category = conn.execute(
         f"""
-        SELECT COALESCE(t.category,'Sem categoria') AS category, SUM(ABS(t.amount)) AS total
+        SELECT COALESCE(t.category,'Sem categoria') AS category, SUM({EXPENSE_VALUE}) AS total
         {join} WHERE {EXPENSE_WHERE} AND t.date LIKE ?
-        GROUP BY 1 ORDER BY total DESC
+        GROUP BY 1 HAVING total > 0.005 ORDER BY total DESC
         """,
-        (*INTERNAL_CATEGORIES, like),
+        (like,),
     ).fetchall()
     return {
         "month": month,

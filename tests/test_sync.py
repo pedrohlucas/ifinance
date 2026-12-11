@@ -33,10 +33,13 @@ def make_transport(calls: dict):
             return httpx.Response(200, json=ITEM)
         if path == "/accounts":
             return httpx.Response(200, json={"results": ACCOUNTS})
-        if path == "/transactions":
-            pages = TXS[req.url.params["accountId"]]
-            page = int(req.url.params["page"])
-            return httpx.Response(200, json={"results": pages[page - 1], "page": page, "totalPages": len(pages)})
+        if path == "/v2/transactions":
+            acc = req.url.params["accountId"]
+            assert "pageSize" not in req.url.params and "dateFrom" in req.url.params
+            pages = TXS[acc]
+            idx = int(req.url.params.get("after", "0"))
+            nxt = f"?accountId={acc}&after={idx + 1}" if idx + 1 < len(pages) else None
+            return httpx.Response(200, json={"results": pages[idx], "next": nxt})
         if path == "/investments":
             return httpx.Response(200, json={"results": [{"id": "inv1", "name": "CDB", "type": "FIXED_INCOME", "balance": 10000.0}], "totalPages": 1})
         return httpx.Response(404, json={"message": "not found"})
@@ -86,3 +89,29 @@ def test_failed_item_reported():
     conn = db.connect(Path(":memory:"))
     [r] = sync_all(client, conn, ["nao-existe"])
     assert r.error and "404" in r.error
+
+
+def test_classification_rules():
+    from ifinance import db as _db
+    conn = _db.connect(Path(":memory:"))
+    _db.upsert_item(conn, ITEM)
+    for a in ACCOUNTS:
+        _db.upsert_account(conn, a)
+    def tx(i, acc, amount, kind, cat, op=None):
+        _db.upsert_transaction(conn, {"id": i, "accountId": acc, "date": "2026-11-10T00:00:00Z", "description": i,
+                                      "amount": amount, "type": kind, "category": cat, "operationType": op})
+    tx("salario", "acc-bank", 5000, "CREDIT", "Transfers")              # Pix recebido = receita
+    tx("pix-pago", "acc-bank", -100, "DEBIT", "Transfers")              # Pix enviado = gasto
+    tx("entre-contas", "acc-bank", -999, "DEBIT", "Same person transfer")
+    tx("aplicacao", "acc-bank", -3000, "DEBIT", "Investments")
+    tx("resgate", "acc-bank", 3000, "CREDIT", "Investments")
+    tx("fatura-conta", "acc-bank", -800, "DEBIT", "Credit card payment")
+    tx("fatura-cartao", "acc-card", -800, "CREDIT", "Credit card payment")
+    tx("compra", "acc-card", 300, "DEBIT", "Shopping")
+    tx("estorno-cartao", "acc-card", -120, "CREDIT", "Shopping")
+    tx("estorno-conta", "acc-bank", 50, "CREDIT", "Shopping", op="ESTORNO")
+    tx("compra-conta", "acc-bank", -200, "DEBIT", "Shopping")
+    m = reports.monthly_summary(conn, "2026-11")
+    assert m["income"] == 5000
+    assert m["expenses"] == 100 + 300 - 120 - 50 + 200
+    assert dict(m["by_category"]) == {"Shopping": 330, "Transfers": 100}

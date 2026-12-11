@@ -5,6 +5,7 @@ import time
 from collections.abc import Iterator
 from datetime import date
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 
 import httpx
 
@@ -93,14 +94,23 @@ class PluggyClient:
         account_id: str,
         date_from: date | None = None,
         date_to: date | None = None,
-        page_size: int = 500,
     ) -> Iterator[dict[str, Any]]:
-        params: dict[str, Any] = {"accountId": account_id, "pageSize": page_size}
+        """GET /v2/transactions (paginação por cursor: a resposta traz `next` com o `after`)."""
+        params: dict[str, Any] = {"accountId": account_id}
         if date_from:
-            params["from"] = date_from.isoformat()
+            params["dateFrom"] = date_from.isoformat()
         if date_to:
-            params["to"] = date_to.isoformat()
-        yield from self._paginate("/transactions", params)
+            params["dateTo"] = date_to.isoformat()
+        while True:
+            data = self._request("GET", "/v2/transactions", params=params)
+            yield from data.get("results", [])
+            nxt = data.get("next")
+            if not nxt:
+                return
+            after = dict(parse_qsl(urlsplit(nxt).query)).get("after")
+            if not after or after == params.get("after"):
+                return
+            params = {**params, "after": after}
 
     def list_categories(self) -> list[dict[str, Any]]:
         return self._request("GET", "/categories")["results"]
