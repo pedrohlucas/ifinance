@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>iFinance</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+  <script src="{{CONNECT_SCRIPT}}" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">i</span>Finance</div>
+    <nav class="tabs" id="tabs">
+      <a href="#overview" data-tab="overview">Visão geral</a>
+      <a href="#transactions" data-tab="transactions">Transações</a>
+      <a href="#connections" data-tab="connections">Conexões</a>
+    </nav>
+    <div class="actions">
+      <select id="month" aria-label="Mês"></select>
+      <button id="syncBtn" class="btn primary" type="button">Sincronizar</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="toast" class="toast" hidden></div>
+
+    <!-- Visão geral -->
+    <section id="view-overview" class="view">
+      <div id="emptyState" class="card empty" hidden>
+        <h2>Bem-vindo ao iFinance</h2>
+        <p>Nenhuma conta conectada ainda. Conecte um banco pela Pluggy ou carregue dados de demonstração para explorar o app.</p>
+        <div class="row">
+          <a class="btn primary" href="#connections">Conectar banco</a>
+          <button class="btn" type="button" data-action="demo">Carregar demonstração</button>
+        </div>
+      </div>
+
+      <div class="kpis">
+        <div class="card kpi"><span class="label">Patrimônio líquido</span><span class="value" id="kpiNetWorth">–</span><span class="sub" id="kpiNetWorthSub"></span></div>
+        <div class="card kpi"><span class="label">Receitas no mês</span><span class="value pos" id="kpiIncome">–</span></div>
+        <div class="card kpi"><span class="label">Gastos no mês</span><span class="value neg" id="kpiExpenses">–</span></div>
+        <div class="card kpi"><span class="label">Resultado do mês</span><span class="value" id="kpiNet">–</span><span class="sub" id="kpiSavings"></span></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3>Receitas × gastos</h3><span class="muted">últimos 12 meses</span></div>
+          <div class="chart-box"><canvas id="seriesChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Gastos por categoria</h3><span class="muted" id="catMonth"></span></div>
+          <ul class="bars" id="categoryBars"></ul>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3>Contas</h3></div>
+          <ul class="list" id="accountsList"></ul>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Investimentos</h3><span class="muted" id="invTotal"></span></div>
+          <ul class="list" id="investmentsList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Transações -->
+    <section id="view-transactions" class="view" hidden>
+      <div class="card">
+        <form class="filters" id="txFilters">
+          <input type="search" name="q" placeholder="Buscar descrição…" aria-label="Buscar">
+          <select name="account" aria-label="Conta"><option value="">Todas as contas</option></select>
+          <select name="category" aria-label="Categoria"><option value="">Todas as categorias</option></select>
+          <select name="kind" aria-label="Tipo">
+            <option value="">Tudo</option>
+            <option value="expense">Gastos</option>
+            <option value="income">Receitas</option>
+          </select>
+          <label class="check"><input type="checkbox" name="allMonths"> todos os meses</label>
+        </form>
+        <div class="table-wrap">
+          <table class="tx">
+            <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th class="num">Valor</th></tr></thead>
+            <tbody id="txBody"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span class="muted" id="txCount"></span>
+          <div class="row">
+            <button class="btn" type="button" id="txPrev">Anterior</button>
+            <button class="btn" type="button" id="txNext">Próxima</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Conexões -->
+    <section id="view-connections" class="view" hidden>
+      <div class="card">
+        <div class="card-head"><h3>Bancos conectados</h3>
+          <button class="btn primary" type="button" id="connectBtn">+ Conectar banco</button>
+        </div>
+        <p class="muted" id="credsWarning" hidden>
+          Credenciais da Pluggy não configuradas. Preencha <code>PLUGGY_CLIENT_ID</code> e <code>PLUGGY_CLIENT_SECRET</code> no <code>.env</code> e reinicie o app.
+        </p>
+        <ul class="list" id="itemsList"></ul>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Adicionar por ID</h3>
+          <p class="muted">Já conectou pelo dashboard da Pluggy? Cole o ID do item aqui.</p>
+          <form class="row" id="addItemForm">
+            <input name="itemId" placeholder="ID do item" required>
+            <button class="btn" type="submit">Adicionar</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3>Dados de demonstração</h3>
+          <p class="muted">Contas e transações fictícias para testar o app. Não são enviadas a lugar nenhum.</p>
+          <div class="row">
+            <button class="btn" type="button" data-action="demo">Carregar</button>
+            <button class="btn danger" type="button" data-action="clear-demo">Remover</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

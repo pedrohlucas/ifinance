@@ -6,29 +6,35 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+DEFAULT_CONNECT_SCRIPT = "https://cdn.pluggy.ai/pluggy-connect/v2.7.0/pluggy-connect.js"
+
 
 @dataclass(frozen=True)
 class Settings:
-    client_id: str
-    client_secret: str
+    client_id: str = ""
+    client_secret: str = ""
     item_ids: list[str] = field(default_factory=list)
     base_url: str = "https://api.pluggy.ai"
     db_path: Path = Path("data/ifinance.db")
+    connect_script: str = DEFAULT_CONNECT_SCRIPT
+
+    @property
+    def has_credentials(self) -> bool:
+        return bool(self.client_id and self.client_secret)
 
     @classmethod
-    def from_env(cls) -> "Settings":
+    def from_env(cls, require_credentials: bool = True) -> "Settings":
         load_dotenv()
-        client_id = os.getenv("PLUGGY_CLIENT_ID", "").strip()
-        client_secret = os.getenv("PLUGGY_CLIENT_SECRET", "").strip()
-        if not client_id or not client_secret:
+        s = cls(
+            client_id=os.getenv("PLUGGY_CLIENT_ID", "").strip(),
+            client_secret=os.getenv("PLUGGY_CLIENT_SECRET", "").strip(),
+            item_ids=[i.strip() for i in os.getenv("PLUGGY_ITEM_IDS", "").split(",") if i.strip()],
+            base_url=os.getenv("PLUGGY_BASE_URL", "https://api.pluggy.ai").rstrip("/"),
+            db_path=Path(os.getenv("IFINANCE_DB", "data/ifinance.db")),
+            connect_script=os.getenv("PLUGGY_CONNECT_SCRIPT", DEFAULT_CONNECT_SCRIPT),
+        )
+        if require_credentials and not s.has_credentials:
             raise SystemExit(
                 "Defina PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET no .env (veja .env.example)."
             )
-        items = [i.strip() for i in os.getenv("PLUGGY_ITEM_IDS", "").split(",") if i.strip()]
-        return cls(
-            client_id=client_id,
-            client_secret=client_secret,
-            item_ids=items,
-            base_url=os.getenv("PLUGGY_BASE_URL", "https://api.pluggy.ai").rstrip("/"),
-            db_path=Path(os.getenv("IFINANCE_DB", "data/ifinance.db")),
-        )
+        return s

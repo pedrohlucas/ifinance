@@ -69,6 +69,25 @@ def cmd_summary(s: Settings, a: argparse.Namespace) -> None:
             print(f"    {cat:<35} {brl(total):>14}")
 
 
+def cmd_web(s: Settings, a: argparse.Namespace) -> None:
+    import uvicorn
+
+    from .web.app import create_app
+
+    print(f"iFinance rodando em http://{a.host}:{a.port}")
+    uvicorn.run(create_app(s), host=a.host, port=a.port, log_level="warning")
+
+
+def cmd_demo(s: Settings, _: argparse.Namespace) -> None:
+    from .demo import seed
+
+    seed(db.connect(s.db_path))
+    print(f"Dados de demonstração gravados em {s.db_path}")
+
+
+NO_CREDENTIALS = {"web", "demo", "balances", "transactions", "summary"}
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="ifinance", description="Finanças pessoais via Pluggy")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -86,14 +105,21 @@ def main(argv: list[str] | None = None) -> None:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
+    wp = sub.add_parser("web", help="abre o app web local")
+    wp.add_argument("--host", default="127.0.0.1")
+    wp.add_argument("--port", type=int, default=8000)
+    sub.add_parser("demo", help="popula o banco com dados fictícios")
+
     a = p.parse_args(argv)
-    s = Settings.from_env()
+    s = Settings.from_env(require_credentials=a.cmd not in NO_CREDENTIALS)
     {
         "check": cmd_check,
         "sync": cmd_sync,
         "balances": cmd_balances,
         "transactions": cmd_transactions,
         "summary": cmd_summary,
+        "web": cmd_web,
+        "demo": cmd_demo,
     }[a.cmd](s, a)
 
 

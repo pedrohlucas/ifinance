@@ -1,6 +1,27 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
+from typing import Any
+
+# Regras de classificação (validar com dados reais):
+#  - gasto   = transação DEBIT (conta ou cartão), valor absoluto
+#  - receita = transação CREDIT em conta BANK (crédito no cartão = estorno/pagamento de fatura)
+#  - transferências entre contas próprias e pagamento de fatura não são gasto de consumo
+INTERNAL_CATEGORIES = (
+    "Transfer - Same ownership",
+    "Credit card payment",
+    "Transfers",
+    "Same person transfer",
+)
+_INTERNAL_SQL = ",".join("?" * len(INTERNAL_CATEGORIES))
+
+EXPENSE_WHERE = f"t.type='DEBIT' AND COALESCE(t.category,'') NOT IN ({_INTERNAL_SQL})"
+INCOME_WHERE = f"t.type='CREDIT' AND a.type='BANK' AND COALESCE(t.category,'') NOT IN ({_INTERNAL_SQL})"
+
+
+def _rows(cur: sqlite3.Cursor) -> list[dict[str, Any]]:
+    return [dict(r) for r in cur.fetchall()]
 
 
 def balances(conn: sqlite3.Connection) -> list[sqlite3.Row]:
@@ -11,6 +32,46 @@ def balances(conn: sqlite3.Connection) -> list[sqlite3.Row]:
         ORDER BY i.connector, a.type, a.name
         """
     ).fetchall()
+
+
+def accounts(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    return _rows(conn.execute(
+        """
+        SELECT a.id, a.item_id, i.connector, a.name, a.number, a.type, a.subtype,
+               a.balance, a.currency,
+               json_extract(a.raw, '$.creditData.creditLimit') AS credit_limit,
+               json_extract(a.raw, '$.creditData.availableCreditLimit') AS available_credit
+        FROM accounts a JOIN items i ON i.id = a.item_id
+        ORDER BY i.connector, a.type, a.name
+        """
+    ))
+
+
+def investments(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    return _rows(conn.execute(
+        """
+        SELECT v.id, i.connector, v.name, v.type, v.balance, v.currency
+        FROM investments v JOIN items i ON i.id = v.item_id
+        ORDER BY v.balance DESC
+        """
+    ))
+
+
+def items(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    return _rows(conn.execute(
+        """
+        SELECT i.id, i.connector, i.status, i.last_updated,
+               (SELECT COUNT(*) FROM accounts a WHERE a.item_id = i.id) AS accounts
+        FROM items i ORDER BY i.connector
+        """
+    ))
+
+
+def net_worth(conn: sqlite3.Connection) -> dict[str, float]:
+    cash = conn.execute("SELECT COALESCE(SUM(balance),0) FROM accounts WHERE type='BANK'").fetchone()[0]
+    card = conn.execute("SELECT COALESCE(SUM(balance),0) FROM accounts WHERE type='CREDIT'").fetchone()[0]
+    inv = conn.execute("SELECT COALESCE(SUM(balance),0) FROM investments").fetchone()[0]
+    return {"cash": cash, "credit_card_debt": card, "investments": inv, "total": cash + inv - card}
 
 
 def recent_transactions(conn: sqlite3.Connection, limit: int = 30) -> list[sqlite3.Row]:
@@ -24,32 +85,69 @@ def recent_transactions(conn: sqlite3.Connection, limit: int = 30) -> list[sqlit
     ).fetchall()
 
 
-def monthly_summary(conn: sqlite3.Connection, month: str) -> dict[str, object]:
-    """Resumo de um mês (YYYY-MM).
+def search_transactions(
+    conn: sqlite3.Connection,
+    month: str | None = None,
+    account_id: str | None = None,
+    category: str | None = None,
+    q: str | None = None,
+    kind: str | None = None,  # "expense" | "income"
+    limit: int = 50,
+    offset: int = 0,
+) -> dict[str, Any]:
+    where, params = ["1=1"], []
+    if month:
+        where.append("t.date LIKE ?"); params.append(f"{month}%")
+    if account_id:
+        where.append("t.account_id = ?"); params.append(account_id)
+    if category:
+        where.append("COALESCE(t.category,'Sem categoria') = ?"); params.append(category)
+    if q:
+        where.append("t.description LIKE ?"); params.append(f"%{q}%")
+    if kind == "expense":
+        where.append(EXPENSE_WHERE); params.extend(INTERNAL_CATEGORIES)
+    elif kind == "income":
+        where.append(INCOME_WHERE); params.extend(INTERNAL_CATEGORIES)
+    w = " AND ".join(where)
+    base = f"FROM transactions t JOIN accounts a ON a.id = t.account_id JOIN items i ON i.id = a.item_id WHERE {w}"
+    total = conn.execute(f"SELECT COUNT(*) {base}", params).fetchone()[0]
+    rows = _rows(conn.execute(
+        f"""
+        SELECT t.id, substr(t.date,1,10) AS date, t.description, t.amount, t.type,
+               COALESCE(t.category,'Sem categoria') AS category, t.status,
+               a.name AS account, a.type AS account_type, i.connector
+        {base} ORDER BY t.date DESC, t.id LIMIT ? OFFSET ?
+        """,
+        [*params, limit, offset],
+    ))
+    return {"total": total, "results": rows}
 
-    Gastos = transações DEBIT (conta + cartão). Receitas = CREDIT em contas BANK
-    (créditos no cartão costumam ser estornos/pagamento de fatura, então ficam de fora).
-    """
+
+def categories(conn: sqlite3.Connection) -> list[str]:
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT COALESCE(category,'Sem categoria') FROM transactions ORDER BY 1"
+    )]
+
+
+def monthly_summary(conn: sqlite3.Connection, month: str) -> dict[str, Any]:
+    """Resumo de um mês (YYYY-MM)."""
     like = f"{month}%"
+    join = "FROM transactions t JOIN accounts a ON a.id = t.account_id"
     expenses = conn.execute(
-        "SELECT COALESCE(SUM(ABS(amount)),0) FROM transactions WHERE type='DEBIT' AND date LIKE ?",
-        (like,),
+        f"SELECT COALESCE(SUM(ABS(t.amount)),0) {join} WHERE {EXPENSE_WHERE} AND t.date LIKE ?",
+        (*INTERNAL_CATEGORIES, like),
     ).fetchone()[0]
     income = conn.execute(
-        """
-        SELECT COALESCE(SUM(ABS(t.amount)),0) FROM transactions t
-        JOIN accounts a ON a.id = t.account_id
-        WHERE t.type='CREDIT' AND a.type='BANK' AND t.date LIKE ?
-        """,
-        (like,),
+        f"SELECT COALESCE(SUM(ABS(t.amount)),0) {join} WHERE {INCOME_WHERE} AND t.date LIKE ?",
+        (*INTERNAL_CATEGORIES, like),
     ).fetchone()[0]
     by_category = conn.execute(
-        """
-        SELECT COALESCE(category,'Sem categoria') AS category, SUM(ABS(amount)) AS total
-        FROM transactions WHERE type='DEBIT' AND date LIKE ?
+        f"""
+        SELECT COALESCE(t.category,'Sem categoria') AS category, SUM(ABS(t.amount)) AS total
+        {join} WHERE {EXPENSE_WHERE} AND t.date LIKE ?
         GROUP BY 1 ORDER BY total DESC
         """,
-        (like,),
+        (*INTERNAL_CATEGORIES, like),
     ).fetchall()
     return {
         "month": month,
@@ -58,3 +156,25 @@ def monthly_summary(conn: sqlite3.Connection, month: str) -> dict[str, object]:
         "net": income - expenses,
         "by_category": [(r["category"], r["total"]) for r in by_category],
     }
+
+
+def _shift_month(month: str, delta: int) -> str:
+    y, m = map(int, month.split("-"))
+    idx = y * 12 + (m - 1) + delta
+    return f"{idx // 12:04d}-{idx % 12 + 1:02d}"
+
+
+def monthly_series(conn: sqlite3.Connection, end_month: str | None = None, months: int = 12) -> list[dict[str, Any]]:
+    end_month = end_month or date.today().strftime("%Y-%m")
+    out = []
+    for i in range(months - 1, -1, -1):
+        m = _shift_month(end_month, -i)
+        s = monthly_summary(conn, m)
+        out.append({"month": m, "income": s["income"], "expenses": s["expenses"], "net": s["net"]})
+    return out
+
+
+def available_months(conn: sqlite3.Connection) -> list[str]:
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT substr(date,1,7) FROM transactions ORDER BY 1 DESC"
+    )]

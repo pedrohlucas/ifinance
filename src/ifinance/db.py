@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS investments (
 def connect(path: Path) -> sqlite3.Connection:
     if str(path) != ":memory:":
         path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     return conn
@@ -103,3 +103,21 @@ def upsert_investment(conn: sqlite3.Connection, inv: dict[str, Any], item_id: st
             inv.get("balance"), inv.get("currencyCode"), _raw(inv),
         ),
     )
+
+
+def known_item_ids(conn: sqlite3.Connection, extra: list[str] | None = None) -> list[str]:
+    """IDs do .env + items já salvos no banco (ex.: conectados pelo app), sem repetir."""
+    ids = list(extra or [])
+    for (item_id,) in conn.execute("SELECT id FROM items ORDER BY id"):
+        if item_id not in ids:
+            ids.append(item_id)
+    return ids
+
+
+def delete_item(conn: sqlite3.Connection, item_id: str) -> None:
+    acc_ids = [r[0] for r in conn.execute("SELECT id FROM accounts WHERE item_id=?", (item_id,))]
+    conn.executemany("DELETE FROM transactions WHERE account_id=?", [(a,) for a in acc_ids])
+    conn.execute("DELETE FROM accounts WHERE item_id=?", (item_id,))
+    conn.execute("DELETE FROM investments WHERE item_id=?", (item_id,))
+    conn.execute("DELETE FROM items WHERE id=?", (item_id,))
+    conn.commit()
