@@ -137,3 +137,27 @@ def test_bill_payment_from_bank_is_not_double_counted():
     tx("pix-normal", "acc-bank", -320, "DEBIT", "Transfers", "Transferência enviada pelo Pix|FULANO", date="2026-11-25T00:00:00Z")
     m = reports.monthly_summary(conn, "2026-11")
     assert m["expenses"] == 500 + 320
+
+
+def test_card_open_bill_vs_future_installments():
+    """O 'balance' do cartão é o limite usado inteiro; o patrimônio só desconta a fatura aberta."""
+    from datetime import date
+    from ifinance import db as _db
+    conn = _db.connect(Path(":memory:"))
+    _db.upsert_item(conn, ITEM)
+    card = {**ACCOUNTS[1], "balance": 900.0}
+    _db.upsert_account(conn, ACCOUNTS[0])
+    _db.upsert_account(conn, card)
+    def tx(i, bill, amount, status, cat="Shopping"):
+        _db.upsert_transaction(conn, {"id": i, "accountId": "acc-card", "date": f"{bill}-01T00:00:00Z", "description": i,
+            "amount": amount, "type": "DEBIT", "category": cat, "status": status,
+            "creditCardMetadata": {"billForecastDate": bill}})
+    tx("antiga-paga", "2026-11", 500, "POSTED")
+    tx("perdida", "2026-08", 10, "PENDING")      # pendente esquecido em fatura antiga
+    tx("aberta-1", "2027-01", 200, "PENDING")
+    tx("aberta-2", "2027-01", 100, "PENDING")
+    tx("futura", "2027-02", 600, "PENDING")
+    cs = reports.card_summary(conn, today=date(2026, 12, 10))
+    assert cs["open_bill_month"] == "2027-01"
+    assert cs["open_bill"] == 300 and cs["future_installments"] == 600
+    assert cs["used_limit"] == 900

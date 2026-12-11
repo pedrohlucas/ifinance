@@ -5,17 +5,29 @@ Projeto pessoal de finanças. Puxa contas, transações e investimentos dos meus
 
 ## O app
 
-Frontend em **TypeScript** (Vite), backend em **Python/FastAPI**. Duas telas:
-
-- **`/dashboard`** — painel principal em **React + Tailwind**: saldo em conta, o que entrou e saiu no mês
-  (até hoje, com parcelas agendadas à parte), fluxo de caixa diário e transações recentes. O mês vai na URL
-  (`/dashboard?month=2026-11`).
-- **`/`** — app completo em TypeScript + HTML + CSS sem framework: visão geral, transações e conexões.
+**Um app só**, em React + Tailwind + TypeScript (Vite), servido pelo backend Python/FastAPI.
+Tema escuro por padrão, com botão para o claro (fica salvo). No celular o menu vira barra inferior.
 
 ```bash
 cd frontend && npm install && npm run build && cd ..   # uma vez (e após mudar o frontend)
-uv run ifinance web                                    # http://127.0.0.1:8000/dashboard
+uv run ifinance web                                    # http://127.0.0.1:8000
 ```
+
+- **Visão geral** (`#/`) — patrimônio líquido (contas + investimentos − **fatura atual**), receita, gasto e
+  resultado do mês até hoje (parcelas agendadas à parte), gasto acumulado deste mês × mês passado,
+  cartão (fatura atual, parcelas futuras, limite), para onde foi o dinheiro (clique abre as transações) e
+  últimas transações.
+- **Transações** (`#/transacoes`) — filtros Tudo / Gastos / Receitas / Entre suas contas, conta, categoria e
+  busca; agrupadas por dia. Cada transação mostra parcela "X de Y" e uma etiqueta quando **não entra nos
+  totais** (entre suas contas, pagamento de fatura, investimento) ou é estorno.
+- **Investimentos** (`#/investimentos`) — carteira (valor líquido, rendimento, IR, vencimentos), alocação por
+  tipo e instituição e **sugestões** calculadas com seus dados (reserva de emergência, parcelas do cartão,
+  taxa vs CDI, concentração, IR regressivo). São educativas, não recomendação de investimento.
+- **Conexões** (`#/conexoes`) — conectar banco (widget oficial *Pluggy Connect*), adicionar por ID, remover,
+  dados de demonstração.
+- **Sincronizar** (topo) — relê os dados da Pluggy. O topo mostra até quando os dados do banco vão.
+  Conexões **MeuPluggy** não aceitam atualização forçada pela API: para um Pix recente aparecer, atualize
+  no app do MeuPluggy e depois sincronize.
 
 Desenvolvendo o frontend com recarga automática:
 
@@ -24,18 +36,12 @@ uv run ifinance web          # API em :8000
 cd frontend && npm run dev   # app em http://localhost:5173 (proxy /api -> :8000)
 ```
 
-Os tipos do frontend (`frontend/src/api-types.ts`) são **gerados da API Python**. Mudou um modelo em
+Os tipos do frontend (`frontend/src/app/lib/api-types.ts`) são **gerados da API Python**. Mudou um modelo em
 `src/ifinance/web/schemas.py`? Rode `npm run gen:api` em `frontend/` — o TypeScript aponta tudo que quebrou.
 O CI falha se os tipos estiverem desatualizados.
 
-- **Visão geral** — patrimônio líquido (contas + investimentos − cartões), receitas, gastos e taxa de
-  poupança do mês, gráfico de 12 meses (clique numa barra para ir ao mês), gastos por categoria
-  (clique para ver as transações), contas com uso do limite do cartão e investimentos.
-- **Transações** — busca, filtros por conta/categoria/tipo, paginação.
-- **Conexões** — botão **Conectar banco** abre o widget oficial *Pluggy Connect* (SDK npm); ao concluir, o item é
-  salvo e sincronizado automaticamente. Também dá para colar o ID de um item, reconectar ou remover.
-- **Sincronizar** (topo) — busca dados novos de todas as conexões.
-- Sem credenciais ainda? Use **Carregar demonstração** (ou `uv run ifinance demo`) para ver o app com dados fictícios.
+**Cartão:** o "saldo" que a Pluggy manda é o limite usado inteiro (todas as parcelas futuras). O app separa a
+fatura aberta das próximas pelo `billForecastDate` de cada lançamento; só a fatura aberta entra no patrimônio.
 
 Regras de classificação (`src/ifinance/reports.py`, conferidas com dados reais):
 gasto = débitos (conta + cartão) − estornos; receita = créditos em conta que não são estorno
@@ -54,7 +60,8 @@ Bancos ──(open finance)──> Pluggy ──(API REST)──> ifinance sync 
 - `src/ifinance/db.py` — schema SQLite (upsert idempotente; o JSON bruto fica na coluna `raw`)
 - `src/ifinance/reports.py` — saldos, últimas transações, resumo mensal por categoria
 - `src/ifinance/web/` — API FastAPI (`schemas.py` = contratos tipados) que também serve o build do frontend
-- `frontend/` — TypeScript + HTML + CSS (Vite, Chart.js, `pluggy-connect-sdk`)
+- `src/ifinance/portfolio.py` — carteira de investimentos e sugestões
+- `frontend/src/app/` — o app (React + Tailwind; `pages/`, `components/`, `lib/`)
 - `src/ifinance/cli.py` — CLI `ifinance`
 
 ## Setup

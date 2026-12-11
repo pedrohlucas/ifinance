@@ -12,13 +12,18 @@ export type SyncResponse = Schemas["SyncResponse"];
 export type Cashflow = Schemas["Cashflow"];
 export type CashflowDay = Schemas["CashflowDay"];
 export type Transaction = Schemas["Transaction"];
+export type TransactionKind = Transaction["kind"];
+export type CardSummary = Schemas["CardSummary"];
+export type Portfolio = Schemas["Portfolio"];
+export type Position = Schemas["Position"];
+export type Suggestion = Schemas["Suggestion"];
 
 export interface TransactionQuery {
   month?: string;
   account?: string;
   category?: string;
   q?: string;
-  kind?: "expense" | "income";
+  kind?: "expense" | "income" | "own_transfer";
   limit: number;
   offset: number;
 }
@@ -48,6 +53,7 @@ export const api = {
   overview: (month: string) => request<Overview>(`/api/overview${qs({ month })}`),
   cashflow: (month: string) => request<Cashflow>(`/api/cashflow${qs({ month })}`),
   transactions: (q: TransactionQuery) => request<TransactionPage>(`/api/transactions${qs({ ...q })}`),
+  portfolio: () => request<Portfolio>("/api/portfolio"),
   sync: () => request<SyncResponse>("/api/sync", { method: "POST" }),
   connectToken: (itemId?: string) =>
     request<Schemas["ConnectToken"]>(`/api/connect-token${qs({ item_id: itemId })}`, { method: "POST" }),

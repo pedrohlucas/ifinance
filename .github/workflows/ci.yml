@@ -28,7 +28,7 @@ jobs:
         working-directory: frontend
         run: |
           npm run gen:api
-          git diff --exit-code src/api-types.ts || (echo "::error::Rode 'npm run gen:api' em frontend/ e faça commit de src/api-types.ts" && exit 1)
+          git diff --exit-code src/app/lib/api-types.ts || (echo "::error::Rode 'npm run gen:api' em frontend/ e faça commit de src/app/lib/api-types.ts" && exit 1)
 
       - name: Typecheck + build
         working-directory: frontend

@@ -85,4 +85,17 @@ def test_cashflow_matches_summary(tmp_path):
     assert abs(cf["days"][-1]["cumulative"] - s["net"]) < 0.05
     assert sum(d["income_count"] for d in cf["days"]) >= 1
     assert sum(d["expense_count"] for d in cf["days"]) >= 1
-    assert c.get("/dashboard").status_code == 200
+    assert c.get("/dashboard").status_code == 404  # um app só: rotas no cliente (#/...)
+
+
+def test_parallel_requests_do_not_mix_queries(tmp_path):
+    """A Visão geral dispara vários pedidos ao mesmo tempo; cada um precisa da sua conexão."""
+    from concurrent.futures import ThreadPoolExecutor
+    c = make(tmp_path)
+    c.post("/api/demo")
+    month = c.get("/api/status").json()["months"][1]
+    urls = [f"/api/overview?month={month}", f"/api/cashflow?month={month}", "/api/portfolio",
+            f"/api/transactions?month={month}&limit=500"] * 10
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        codes = list(pool.map(lambda u: c.get(u).status_code, urls))
+    assert codes == [200] * len(urls)

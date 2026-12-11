@@ -39,6 +39,19 @@ EXPENSE_WHERE = f"{_COUNTED} AND (t.type='DEBIT' OR {_IS_REFUND})"
 EXPENSE_VALUE = "CASE WHEN t.type='DEBIT' THEN ABS(t.amount) ELSE -ABS(t.amount) END"
 INCOME_WHERE = f"{_COUNTED} AND t.type='CREDIT' AND a.type='BANK' AND NOT {_IS_REFUND}"
 
+OWN_TRANSFER_CATEGORIES = ("Same person transfer", "Transfer - Same ownership", "Transfer - Internal")
+_OWN = ",".join(f"'{c}'" for c in OWN_TRANSFER_CATEGORIES)
+OWN_TRANSFER_WHERE = f"COALESCE(t.category,'') IN ({_OWN})"
+# Rótulo de cada transação — espelha EXPENSE_WHERE / INCOME_WHERE para a lista bater com os totais.
+KIND_SQL = f"""CASE
+    WHEN {OWN_TRANSFER_WHERE} THEN 'own_transfer'
+    WHEN COALESCE(t.category,'') = 'Credit card payment' OR {_IS_BILL_PAYMENT} THEN 'bill_payment'
+    WHEN COALESCE(t.category,'') = 'Investments' THEN 'investment'
+    WHEN {_IS_REFUND} THEN 'refund'
+    WHEN t.type = 'DEBIT' THEN 'expense'
+    WHEN t.type = 'CREDIT' AND a.type = 'BANK' THEN 'income'
+    ELSE 'other' END"""
+
 
 def _rows(cur: sqlite3.Cursor) -> list[dict[str, Any]]:
     return [dict(r) for r in cur.fetchall()]
@@ -113,11 +126,70 @@ def items(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     ))
 
 
+def card_summary(conn: sqlite3.Connection, today: date | None = None) -> dict[str, Any]:
+    """Separa o que é fatura atual do que são parcelas futuras.
+
+    O `balance` do cartão na Pluggy é o limite usado inteiro (todas as parcelas futuras somadas),
+    não a fatura do mês. Usamos `creditCardMetadata.billForecastDate` para agrupar por fatura:
+    a fatura aberta é a mais antiga, a partir do mês atual, que ainda tem lançamentos pendentes; as
+    seguintes são parcelas futuras. (Pendentes perdidos em faturas antigas já pagas são ignorados.)
+    Sem esse metadado (outros conectores), cai no `balance`.
+    """
+    current = (today or date.today()).strftime("%Y-%m")
+    cards = _rows(conn.execute(
+        """SELECT a.id, a.name, a.balance,
+                  json_extract(a.raw,'$.creditData.creditLimit') AS credit_limit,
+                  json_extract(a.raw,'$.creditData.availableCreditLimit') AS available_credit,
+                  json_extract(a.raw,'$.creditData.balanceDueDate') AS due_date
+           FROM accounts a WHERE a.type='CREDIT'"""
+    ))
+    open_bill = future = limit = available = 0.0
+    open_month: str | None = None
+    for card in cards:
+        bills = conn.execute(
+            """SELECT json_extract(t.raw,'$.creditCardMetadata.billForecastDate') AS bill,
+                      SUM(CASE WHEN t.type='DEBIT' THEN ABS(t.amount) ELSE -ABS(t.amount) END) AS total,
+                      SUM(t.status='PENDING') AS pending
+               FROM transactions t
+               WHERE t.account_id=? AND COALESCE(t.category,'') <> 'Credit card payment'
+                 AND json_extract(t.raw,'$.creditCardMetadata.billForecastDate') IS NOT NULL
+               GROUP BY 1 ORDER BY 1""",
+            (card["id"],),
+        ).fetchall()
+        pending = [b for b in bills if b["pending"] and b["bill"] >= current]
+        if pending:
+            open_bill += pending[0]["total"] or 0.0
+            future += sum(b["total"] or 0.0 for b in pending[1:])
+            m = pending[0]["bill"]
+            open_month = m if open_month is None or m < open_month else open_month
+        else:
+            open_bill += card["balance"] or 0.0
+        limit += card["credit_limit"] or 0.0
+        available += card["available_credit"] or 0.0
+    return {
+        "open_bill": round(open_bill, 2),
+        "open_bill_month": open_month,
+        "future_installments": round(future, 2),
+        "credit_limit": limit,
+        "available_credit": available,
+        "used_limit": round(sum(c["balance"] or 0.0 for c in cards), 2),
+        "has_card": bool(cards),
+    }
+
+
 def net_worth(conn: sqlite3.Connection) -> dict[str, float]:
+    """Patrimônio = contas + investimentos − fatura atual do cartão.
+    Parcelas futuras ficam à parte (compromisso, não dívida vencida)."""
     cash = conn.execute("SELECT COALESCE(SUM(balance),0) FROM accounts WHERE type='BANK'").fetchone()[0]
-    card = conn.execute("SELECT COALESCE(SUM(balance),0) FROM accounts WHERE type='CREDIT'").fetchone()[0]
     inv = conn.execute("SELECT COALESCE(SUM(balance),0) FROM investments").fetchone()[0]
-    return {"cash": cash, "credit_card_debt": card, "investments": inv, "total": cash + inv - card}
+    card = card_summary(conn)
+    return {
+        "cash": cash,
+        "investments": inv,
+        "credit_card_debt": card["open_bill"],
+        "future_installments": card["future_installments"],
+        "total": round(cash + inv - card["open_bill"], 2),
+    }
 
 
 def recent_transactions(conn: sqlite3.Connection, limit: int = 30) -> list[sqlite3.Row]:
@@ -137,7 +209,7 @@ def search_transactions(
     account_id: str | None = None,
     category: str | None = None,
     q: str | None = None,
-    kind: str | None = None,  # "expense" | "income"
+    kind: str | None = None,  # "expense" | "income" | "own_transfer"
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
@@ -154,6 +226,8 @@ def search_transactions(
         where.append(EXPENSE_WHERE)
     elif kind == "income":
         where.append(INCOME_WHERE)
+    elif kind == "own_transfer":
+        where.append(OWN_TRANSFER_WHERE)
     w = " AND ".join(where)
     base = f"FROM transactions t JOIN accounts a ON a.id = t.account_id JOIN items i ON i.id = a.item_id WHERE {w}"
     total = conn.execute(f"SELECT COUNT(*) {base}", params).fetchone()[0]
@@ -161,7 +235,10 @@ def search_transactions(
         f"""
         SELECT t.id, substr(t.date,1,10) AS date, t.description, t.amount, t.type,
                COALESCE(t.category,'Sem categoria') AS category, t.status,
-               a.name AS account, a.type AS account_type, i.connector
+               a.name AS account, a.type AS account_type, i.connector,
+               {KIND_SQL} AS kind,
+               json_extract(t.raw,'$.creditCardMetadata.installmentNumber') AS installment,
+               json_extract(t.raw,'$.creditCardMetadata.totalInstallments') AS installments
         {base} ORDER BY t.date DESC, t.id LIMIT ? OFFSET ?
         """,
         [*params, limit, offset],

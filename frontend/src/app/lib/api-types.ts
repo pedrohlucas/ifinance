@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Portfolio */
+        get: operations["get_portfolio_api_portfolio_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync": {
         parameters: {
             query?: never;
@@ -189,6 +206,23 @@ export interface components {
             /** Available Credit */
             available_credit: number | null;
         };
+        /** CardSummary */
+        CardSummary: {
+            /** Open Bill */
+            open_bill: number;
+            /** Open Bill Month */
+            open_bill_month: string | null;
+            /** Future Installments */
+            future_installments: number;
+            /** Credit Limit */
+            credit_limit: number;
+            /** Available Credit */
+            available_credit: number;
+            /** Used Limit */
+            used_limit: number;
+            /** Has Card */
+            has_card: boolean;
+        };
         /** Cashflow */
         Cashflow: {
             /** Month */
@@ -294,10 +328,12 @@ export interface components {
         NetWorth: {
             /** Cash */
             cash: number;
-            /** Credit Card Debt */
-            credit_card_debt: number;
             /** Investments */
             investments: number;
+            /** Credit Card Debt */
+            credit_card_debt: number;
+            /** Future Installments */
+            future_installments: number;
             /** Total */
             total: number;
         };
@@ -311,10 +347,84 @@ export interface components {
             /** Series */
             series: components["schemas"]["MonthPoint"][];
             net_worth: components["schemas"]["NetWorth"];
+            card: components["schemas"]["CardSummary"];
             /** Accounts */
             accounts: components["schemas"]["Account"][];
             /** Investments */
             investments: components["schemas"]["Investment"][];
+        };
+        /** Portfolio */
+        Portfolio: {
+            /** Total */
+            total: number;
+            /** Invested */
+            invested: number;
+            /** Profit */
+            profit: number;
+            /** Taxes */
+            taxes: number;
+            /** Count */
+            count: number;
+            /** Avg Monthly Expenses */
+            avg_monthly_expenses: number;
+            /** Months Covered */
+            months_covered: number | null;
+            /** By Type */
+            by_type: components["schemas"]["Slice"][];
+            /** By Issuer */
+            by_issuer: components["schemas"]["Slice"][];
+            /** Next Maturity */
+            next_maturity: string | null;
+            /** Positions */
+            positions: components["schemas"]["Position"][];
+            /** Suggestions */
+            suggestions: components["schemas"]["Suggestion"][];
+        };
+        /** Position */
+        Position: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string | null;
+            /** Type Label */
+            type_label: string;
+            /** Subtype */
+            subtype: string | null;
+            /** Issuer */
+            issuer: string;
+            /** Invested */
+            invested: number | null;
+            /** Gross */
+            gross: number | null;
+            /** Net */
+            net: number;
+            /** Profit */
+            profit: number | null;
+            /** Taxes */
+            taxes: number | null;
+            /** Rate Label */
+            rate_label: string | null;
+            /** Rate */
+            rate: number | null;
+            /** Rate Type */
+            rate_type: string | null;
+            /** Start Date */
+            start_date: string | null;
+            /** Due Date */
+            due_date: string | null;
+            /** Days Held */
+            days_held: number | null;
+            /** Ir Rate */
+            ir_rate: number | null;
+        };
+        /** Slice */
+        Slice: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: number;
         };
         /** Status */
         Status: {
@@ -326,6 +436,18 @@ export interface components {
             months: string[];
             /** Today */
             today: string;
+        };
+        /** Suggestion */
+        Suggestion: {
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "attention" | "info" | "good";
+            /** Title */
+            title: string;
+            /** Body */
+            body: string;
         };
         /** Summary */
         Summary: {
@@ -389,6 +511,15 @@ export interface components {
             account_type: string | null;
             /** Connector */
             connector: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "expense" | "income" | "refund" | "own_transfer" | "bill_payment" | "investment" | "other";
+            /** Installment */
+            installment?: number | null;
+            /** Installments */
+            installments?: number | null;
         };
         /** TransactionPage */
         TransactionPage: {
@@ -510,7 +641,7 @@ export interface operations {
                 account?: string | null;
                 category?: string | null;
                 q?: string | null;
-                kind?: ("expense" | "income") | null;
+                kind?: ("expense" | "income" | "own_transfer") | null;
                 limit?: number;
                 offset?: number;
             };
@@ -536,6 +667,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_portfolio_api_portfolio_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Portfolio"];
                 };
             };
         };

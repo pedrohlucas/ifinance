@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useState } from "react";
+
+export type Route = "overview" | "transactions" | "investments" | "connections";
+const ROUTES: Record<string, Route> = {
+  "": "overview",
+  "/": "overview",
+  "/transacoes": "transactions",
+  "/investimentos": "investments",
+  "/conexoes": "connections",
+};
+export const PATHS: Record<Route, string> = {
+  overview: "#/",
+  transactions: "#/transacoes",
+  investments: "#/investimentos",
+  connections: "#/conexoes",
+};
+
+function parseHash(): { route: Route; params: URLSearchParams } {
+  const raw = location.hash.replace(/^#/, "");
+  const [path = "", query = ""] = raw.split("?");
+  return { route: ROUTES[path] ?? "overview", params: new URLSearchParams(query) };
+}
+
+/** Roteamento por hash: #/transacoes?categoria=Groceries */
+export function useRoute() {
+  const [state, setState] = useState(parseHash);
+  useEffect(() => {
+    const on = () => {
+      setState(parseHash());
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return state;
+}
+
+export function go(route: Route, params?: Record<string, string>) {
+  const q = params ? new URLSearchParams(params).toString() : "";
+  location.hash = `${PATHS[route].slice(1)}${q ? `?${q}` : ""}`;
+}
+
+export type Theme = "dark" | "light";
+
+export function useTheme() {
+  const [theme, setTheme] = useState<Theme>(() =>
+    document.documentElement.dataset.theme === "light" ? "light" : "dark",
+  );
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {
+      /* storage indisponível: o tema vale só nesta aba */
+    }
+  }, [theme]);
+  const toggle = useCallback(() => setTheme((t) => (t === "dark" ? "light" : "dark")), []);
+  return { theme, toggle };
+}
+
+type Load<T> = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; data: T };
+
+/** Carrega dados assíncronos; recarrega quando `deps` ou `reloadKey` mudam. Mantém o dado antigo na tela durante recargas. */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Load<T> {
+  const [state, setState] = useState<Load<T>>({ kind: "loading" });
+  useEffect(() => {
+    let cancelled = false;
+    fn()
+      .then((data) => !cancelled && setState({ kind: "ready", data }))
+      .catch((e: unknown) => !cancelled && setState({ kind: "error", message: e instanceof Error ? e.message : String(e) }));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return state;
+}

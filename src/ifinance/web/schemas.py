@@ -43,9 +43,20 @@ class MonthPoint(BaseModel):
 
 class NetWorth(BaseModel):
     cash: float
-    credit_card_debt: float
     investments: float
+    credit_card_debt: float  # fatura atual (aberta) do cartão
+    future_installments: float  # parcelas de faturas seguintes — não entram no patrimônio
     total: float
+
+
+class CardSummary(BaseModel):
+    open_bill: float
+    open_bill_month: str | None  # "AAAA-MM" da fatura aberta
+    future_installments: float
+    credit_limit: float
+    available_credit: float
+    used_limit: float
+    has_card: bool
 
 
 class Account(BaseModel):
@@ -80,6 +91,7 @@ class Overview(BaseModel):
     by_category: list[CategoryTotal]
     series: list[MonthPoint]
     net_worth: NetWorth
+    card: CardSummary
     accounts: list[Account]
     investments: list[Investment]
 
@@ -96,6 +108,10 @@ class Transaction(BaseModel):
     account: str | None
     account_type: str | None
     connector: str | None
+    # expense | income | refund | own_transfer | bill_payment | investment | other
+    kind: Literal["expense", "income", "refund", "own_transfer", "bill_payment", "investment", "other"]
+    installment: int | None = None
+    installments: int | None = None
 
 
 class CategoryOption(BaseModel):
@@ -146,3 +162,50 @@ class CashflowDay(BaseModel):
 class Cashflow(BaseModel):
     month: str
     days: list[CashflowDay]
+
+
+class Position(BaseModel):
+    id: str
+    name: str
+    type: str | None
+    type_label: str
+    subtype: str | None
+    issuer: str
+    invested: float | None
+    gross: float | None
+    net: float
+    profit: float | None
+    taxes: float | None
+    rate_label: str | None
+    rate: float | None
+    rate_type: str | None
+    start_date: str | None
+    due_date: str | None
+    days_held: int | None
+    ir_rate: float | None
+
+
+class Slice(BaseModel):
+    label: str
+    value: float
+
+
+class Suggestion(BaseModel):
+    level: Literal["attention", "info", "good"]
+    title: str
+    body: str
+
+
+class Portfolio(BaseModel):
+    total: float
+    invested: float
+    profit: float
+    taxes: float
+    count: int
+    avg_monthly_expenses: float
+    months_covered: float | None
+    by_type: list[Slice]
+    by_issuer: list[Slice]
+    next_maturity: str | None
+    positions: list[Position]
+    suggestions: list[Suggestion]
