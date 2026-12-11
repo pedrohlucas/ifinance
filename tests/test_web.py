@@ -279,3 +279,26 @@ def test_split_same_description_is_proportional(tmp_path):
     reports.edit_transaction(conn, first["id"], split=[("Mãe", abs(first["amount"]) / 2)], same_description=True)
     shares = {r[0] for r in conn.execute("SELECT ROUND(my_share, 6) FROM transactions WHERE description=?", (desc,))}
     assert shares == {0.5} and conn.execute("SELECT COUNT(*) FROM tx_splits").fetchone()[0] == n
+
+
+def test_bulk_split_by_percentage(tmp_path):
+    c = make(tmp_path)
+    c.post("/api/demo")
+    month = c.get("/api/status").json()["months"][1]
+    before = c.get(f"/api/overview?month={month}").json()["summary"]
+    txs = c.get(f"/api/transactions?month={month}&kind=expense&limit=3").json()["results"]
+    total = sum(abs(t["amount"]) for t in txs)
+
+    r = c.post("/api/transactions/bulk", json={"ids": [t["id"] for t in txs],
+                                               "split_shares": [{"person": "Mãe", "share": 0.5}, {"person": "Irmão", "share": 0.25}]})
+    assert r.status_code == 200 and r.json()["updated"] == 3
+    after = c.get(f"/api/overview?month={month}").json()["summary"]
+    assert round(before["expenses"] - after["expenses"], 2) == round(total * 0.75, 2)
+    people = {p["person"]: p for p in c.get(f"/api/people?period={month}").json()}
+    assert round(people["Mãe"]["owed"], 2) == round(total * 0.5, 2) and people["Irmão"]["count"] == 3
+
+    over = c.post("/api/transactions/bulk", json={"ids": [txs[0]["id"]], "split_shares": [{"person": "A", "share": 0.7}, {"person": "B", "share": 0.4}]})
+    assert over.status_code == 400
+    assert c.post("/api/transactions/bulk", json={"ids": [txs[0]["id"]], "split_shares": [{"person": "A", "share": 1.5}]}).status_code == 422
+    c.post("/api/transactions/bulk", json={"ids": [t["id"] for t in txs], "split_shares": []})
+    assert c.get(f"/api/overview?month={month}").json()["summary"]["expenses"] == before["expenses"]

@@ -297,26 +297,47 @@ def splits_for(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> dict[str
     return out
 
 
-def _set_split(conn: sqlite3.Connection, base_id: str, scope: list[str], parts: list[tuple[str, float]]) -> None:
-    """Grava a divisão de `base_id` em reais e aplica as mesmas proporções a `scope`
-    (ex.: todas as parcelas do empréstimo). Lista vazia desfaz a divisão."""
-    base = abs(conn.execute("SELECT amount FROM transactions WHERE id=?", (base_id,)).fetchone()[0])
+def _merge_parts(parts: list[tuple[str, float]]) -> list[tuple[str, float]]:
+    """Junta nomes repetidos (sem diferenciar maiúsculas) e descarta partes vazias."""
     merged: dict[str, tuple[str, float]] = {}
     for person, value in parts:
         name = person.strip().lstrip("#").strip()[:40]
         if not name or value <= 0:
             continue
         key = name.lower()
-        merged[key] = (merged.get(key, (name, 0.0))[0], merged.get(key, (name, 0.0))[1] + value)
-    others = sum(v for _, v in merged.values())
-    if base <= 0 or others > base + 0.005:
-        raise ValueError(f"A parte dos outros (R$ {others:.2f}) passa do valor da transação (R$ {base:.2f}).")
+        prev = merged.get(key, (name, 0.0))
+        merged[key] = (prev[0], prev[1] + value)
+    return list(merged.values())
+
+
+def _write_shares(conn: sqlite3.Connection, scope: list[str], shares: list[tuple[str, float]]) -> None:
+    """Substitui a divisão de cada transação de `scope` pelas frações dadas ([] desfaz)."""
     conn.executemany("DELETE FROM tx_splits WHERE transaction_id=?", [(i,) for i in scope])
     conn.executemany(
         "INSERT INTO tx_splits(transaction_id, person, share) VALUES (?,?,?)",
-        [(i, name, min(1.0, value / base)) for i in scope for name, value in merged.values()],
+        [(i, name, min(1.0, share)) for i in scope for name, share in shares],
     )
     db.refresh_shares(conn, scope)
+
+
+def _set_split(conn: sqlite3.Connection, base_id: str, scope: list[str], parts: list[tuple[str, float]]) -> None:
+    """Grava a divisão de `base_id` em reais e aplica as mesmas proporções a `scope`
+    (ex.: todas as parcelas do empréstimo). Lista vazia desfaz a divisão."""
+    base = abs(conn.execute("SELECT amount FROM transactions WHERE id=?", (base_id,)).fetchone()[0])
+    merged = _merge_parts(parts)
+    others = sum(v for _, v in merged)
+    if base <= 0 or others > base + 0.005:
+        raise ValueError(f"A parte dos outros (R$ {others:.2f}) passa do valor da transação (R$ {base:.2f}).")
+    _write_shares(conn, scope, [(name, value / base) for name, value in merged])
+
+
+def _set_split_shares(conn: sqlite3.Connection, scope: list[str], parts: list[tuple[str, float]]) -> None:
+    """Divisão por fração (0..1) — a mesma para todas, qualquer que seja o valor de cada uma.
+    Usada na seleção em lote (ex.: Mãe 50% de várias compras diferentes). Lista vazia desfaz."""
+    merged = _merge_parts(parts)
+    if sum(s for _, s in merged) > 1 + 1e-9:
+        raise ValueError("A soma das partes dos outros passa de 100%.")
+    _write_shares(conn, scope, merged)
 
 
 def people_totals(conn: sqlite3.Connection, period: str | None = None) -> list[dict[str, Any]]:
@@ -376,9 +397,11 @@ def edit_transactions(
     duplicate: bool | None = None,
     not_duplicate: bool | None = None,
     split: list[tuple[str, float]] | None = None,
+    split_shares: list[tuple[str, float]] | None = None,
 ) -> int:
     """Edições manuais em uma ou várias transações.
     - split: divide o valor com outras pessoas [(nome, reais)]; a sua parte é o resto. [] desfaz.
+    - split_shares: o mesmo, mas em frações (0..1) iguais para todas as transações (lote).
       Os reais valem para a primeira transação; nas demais (same_description) vale a mesma proporção.
     - category / reset_category: troca a categoria ou volta para a do banco;
     - not_mine: True marca como de outra pessoa (sai dos totais), False volta a contar;
@@ -447,6 +470,9 @@ def edit_transactions(
         touched.update(ids)
     if split is not None:
         _set_split(conn, ids[0], scope, split)
+        touched.update(scope)
+    elif split_shares is not None:
+        _set_split_shares(conn, scope, split_shares)
         touched.update(scope)
     if tags is not None or add_tags:
         names = _clean_tags(tags if tags is not None else add_tags or [])

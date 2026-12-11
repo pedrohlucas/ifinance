@@ -364,6 +364,8 @@ export interface components {
             duplicate?: boolean | null;
             /** Not Duplicate */
             not_duplicate?: boolean | null;
+            /** Split Shares */
+            split_shares?: components["schemas"]["SplitShare"][] | null;
         };
         /** CardSummary */
         CardSummary: {
@@ -620,6 +622,13 @@ export interface components {
             person: string;
             /** Amount */
             amount: number;
+        };
+        /** SplitShare */
+        SplitShare: {
+            /** Person */
+            person: string;
+            /** Share */
+            share: number;
         };
         /** Status */
         Status: {

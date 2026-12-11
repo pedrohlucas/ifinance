@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Item(BaseModel):
@@ -289,6 +289,12 @@ class BulkEdit(BaseModel):
     same_description: bool = False
     duplicate: bool | None = None
     not_duplicate: bool | None = None
+    split_shares: list["SplitShare"] | None = None  # divide todas na mesma proporção; [] desfaz
+
+
+class SplitShare(BaseModel):
+    person: str
+    share: float = Field(gt=0, le=1)  # fração da pessoa (0,5 = 50%)
 
 
 class DuplicatePair(BaseModel):
@@ -301,3 +307,4 @@ class EditResult(BaseModel):
 
 
 Transaction.model_rebuild()
+BulkEdit.model_rebuild()

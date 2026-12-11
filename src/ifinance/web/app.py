@@ -153,9 +153,12 @@ def create_app(settings: Settings | None = None, client: PluggyClient | None = N
             n = reports.edit_transactions(
                 cx(), body.ids, body.category, body.reset_category, None, body.add_tags,
                 body.not_mine, body.same_description, body.duplicate, body.not_duplicate,
+                split_shares=None if body.split_shares is None else [(p.person, p.share) for p in body.split_shares],
             )
         except KeyError as e:
             raise HTTPException(404, f"Transação não encontrada: {e.args[0]}") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
         return {"updated": n}
 
     @app.get("/api/duplicates", response_model=list[S.DuplicatePair])
