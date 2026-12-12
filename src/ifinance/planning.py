@@ -344,31 +344,53 @@ def subscriptions(conn: sqlite3.Connection, today: date | None = None, months: i
         groups.setdefault(r["payee"], []).append(r)
 
     out = []
-    for payee, charges in groups.items():
-        seen_months = sorted({c["month"] for c in charges})
-        if len(seen_months) < 3 or len(charges) > len(seen_months) * 1.5:
-            continue
-        values = [c["value"] for c in charges]
-        typical = statistics.median(values)
-        if typical < 5 or sum(abs(v - typical) <= typical * 0.35 for v in values) < 0.75 * len(values):
-            continue
-        last = charges[-1]
-        days_since = (today - date.fromisoformat(last["day"])).days
-        out.append({
-            "payee": payee,
-            "name": last["description"],
-            "category": last["category"],
-            "monthly": round(typical, 2),
-            "yearly": round(typical * 12, 2),
-            "last_amount": round(last["value"], 2),
-            "last_date": last["day"],
-            "months": len(seen_months),
-            "active": days_since <= 40,
-        })
+    for payee, all_charges in groups.items():
+        # a mesma loja pode cobrar valores diferentes (Apple: iCloud R$ 5,90 + compras avulsas);
+        # cada valor que se repete é uma assinatura candidata
+        for charges in _amount_clusters(all_charges):
+            per_month: dict[str, int] = {}
+            for c in charges:
+                per_month[c["month"]] = per_month.get(c["month"], 0) + 1
+            seen_months = sorted(per_month)
+            # ~1 cobrança por mês (um mês esquisito não derruba; corrida de app várias vezes/mês sim)
+            if len(seen_months) < 3 or statistics.median(per_month.values()) > 1.5:
+                continue
+            typical = statistics.median(c["value"] for c in charges)
+            if typical < 3:
+                continue
+            last = charges[-1]
+            days_since = (today - date.fromisoformat(last["day"])).days
+            out.append(_subscription(payee, charges, typical, len(seen_months), days_since))
     out.sort(key=lambda s: (not s["active"], -s["monthly"]))
     active = [s for s in out if s["active"]]
     return {
         "items": out,
         "monthly_total": round(sum(s["monthly"] for s in active), 2),
         "yearly_total": round(sum(s["yearly"] for s in active), 2),
+    }
+
+
+def _amount_clusters(charges: list[dict[str, Any]], tolerance: float = 0.2) -> list[list[dict[str, Any]]]:
+    """Agrupa cobranças por valor parecido (até 20% de diferença), mantendo a ordem por data."""
+    clusters: list[list[dict[str, Any]]] = []
+    for c in sorted(charges, key=lambda c: c["value"]):
+        if clusters and c["value"] <= clusters[-1][0]["value"] * (1 + tolerance):
+            clusters[-1].append(c)
+        else:
+            clusters.append([c])
+    return [sorted(cl, key=lambda c: c["day"]) for cl in clusters]
+
+
+def _subscription(payee: str, charges: list[dict[str, Any]], typical: float, months: int, days_since: int) -> dict[str, Any]:
+    last = charges[-1]
+    return {
+        "payee": f"{payee}|{round(typical)}",
+        "name": last["description"],
+        "category": last["category"],
+        "monthly": round(typical, 2),
+        "yearly": round(typical * 12, 2),
+        "last_amount": round(last["value"], 2),
+        "last_date": last["day"],
+        "months": months,
+        "active": days_since <= 40,
     }

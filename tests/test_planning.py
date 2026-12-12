@@ -23,9 +23,13 @@ def _pix(conn, tx_id, desc, amount, d=None, kind="DEBIT"):
 def test_payee_key_joins_variants():
     a = payee_key("Transferência enviada pelo Pix|Diego Aparecido Ribeiro de Souza")
     b = payee_key("Transferência enviada pelo Pix|DIEGO APARECIDO RIBEIRO DE SOUZA")
-    assert a == b == "diego aparecido ribeiro de souza"
-    assert payee_key("Magazine Luiza 3/5") == "magazine luiza"
+    assert a == b == "diegoaparecidoribeirodesouza"
+    assert payee_key("Magazine Luiza 3/5") == payee_key("Magazine Luiza 4/5") == "magazineluiza"
     assert payee_key("Parcela Paga | Reforma") == "reforma"
+    # prefixo do processador e código no fim não separam a mesma loja
+    assert payee_key("Dm*Spotify") == payee_key("Dl*Spotify P47b6") == payee_key("Ebn*Spotify") == "spotify"
+    assert payee_key("Apple.Com/Bill") == payee_key("Applecombill")
+    assert payee_key("Pix|FULANO DE TAL 35504288800") == "fulanodetal"
 
 
 def test_rule_sets_category_and_owner_and_manual_wins(tmp_path):
@@ -118,7 +122,7 @@ def test_budgets_reserve_subscriptions(tmp_path):
     assert abs(r["per_month"] - r["missing"] / 6) < 0.01
 
     subs = planning.subscriptions(conn)
-    names = {s["payee"] for s in subs["items"]}
+    names = {s["payee"].split("|")[0] for s in subs["items"]}
     assert {"netflix", "spotify", "aluguel"} <= names  # assinaturas e contas fixas
     assert all(s["months"] >= 3 for s in subs["items"])
 

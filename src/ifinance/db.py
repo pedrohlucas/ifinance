@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from .names import payee_key
+from .names import PAYEE_VERSION, payee_key
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
@@ -171,11 +171,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute(f"ALTER TABLE transactions ADD COLUMN {col} {_TX_COLUMNS[col]}")
     if "my_share" in missing:
         refresh_shares(conn)
-    if "payee" in missing:
-        conn.executemany(
-            "UPDATE transactions SET payee=? WHERE id=?",
-            [(payee_key(r[1]), r[0]) for r in conn.execute("SELECT id, description FROM transactions")],
-        )
+    _refresh_payees(conn)
     if "rule_id" in missing:
         conn.execute("UPDATE transactions SET kind = NULL")  # reclassifica para aplicar regras
     if missing and set(missing) <= _LATE_COLUMNS:
@@ -191,6 +187,28 @@ def _migrate(conn: sqlite3.Connection) -> None:
                  kind = NULL"""
         )
         conn.commit()
+
+
+def _refresh_payees(conn: sqlite3.Connection) -> None:
+    """Recalcula transactions.payee e os padrões das regras quando a normalização (names.py) muda."""
+    row = conn.execute("SELECT value FROM settings WHERE key='payee_version'").fetchone()
+    if row and row[0] == PAYEE_VERSION:
+        return
+    conn.executemany(
+        "UPDATE transactions SET payee=? WHERE id=?",
+        [(payee_key(r[1]), r[0]) for r in conn.execute("SELECT id, description FROM transactions")],
+    )
+    for rid, label in conn.execute("SELECT id, label FROM rules").fetchall():
+        try:
+            conn.execute("UPDATE rules SET pattern=? WHERE id=?", (payee_key(label), rid))
+        except sqlite3.IntegrityError:  # duas regras viraram o mesmo padrão: fica a mais antiga
+            conn.execute("DELETE FROM rules WHERE id=?", (rid,))
+    conn.execute(
+        "INSERT INTO settings VALUES ('payee_version', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        (PAYEE_VERSION,),
+    )
+    conn.execute("UPDATE transactions SET kind = NULL")  # reclassifica: as regras casam de novo
+    conn.commit()
 
 
 def refresh_shares(conn: sqlite3.Connection, ids: list[str] | None = None) -> None:
