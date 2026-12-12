@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { api, type CategoryOption, type Transaction } from "../lib/api";
 import { brl, longDay, pct } from "../lib/format";
+import { loadCategoryOptions } from "../lib/options";
 import { describe } from "../lib/text";
 import { Icon } from "./Icon";
 import { Button, TagChip } from "./ui";
-
-// carregados uma vez por sessão; mudam pouco
-let optionsCache: Promise<CategoryOption[]> | null = null;
 
 /**
  * Painel para corrigir a categoria e pôr tags numa transação.
@@ -32,8 +30,7 @@ export function TxEditor({ tx, onClose, onSaved }: { tx: Transaction; onClose: (
   const tagInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    optionsCache ??= api.categoryOptions();
-    optionsCache.then(setOptions).catch(() => (optionsCache = null));
+    loadCategoryOptions().then(setOptions).catch(() => {});
     api.tags().then((t) => setKnown(t.map((x) => x.name))).catch(() => {});
     api.people().then((p) => setPeople(p.map((x) => x.person))).catch(() => {});
   }, []);

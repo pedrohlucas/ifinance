@@ -27,6 +27,19 @@ export type TransactionEdit = Schemas["TransactionEdit"];
 export type BulkEdit = Schemas["BulkEdit"];
 export type Plan = Schemas["Plan"];
 export type InstallmentPlan = Schemas["InstallmentPlan"];
+export type Rule = Schemas["Rule"];
+export type RuleIn = Schemas["RuleIn"];
+export type RulePreview = Schemas["RulePreview"];
+export type ReviewQueue = Schemas["ReviewQueue"];
+export type Settle = Schemas["Settle"];
+export type PersonBalance = Schemas["PersonBalance"];
+export type Payment = Schemas["Payment"];
+export type PaymentIn = Schemas["PaymentIn"];
+export type Budgets = Schemas["Budgets"];
+export type BudgetItem = Schemas["BudgetItem"];
+export type ReserveGoal = Schemas["ReserveGoal"];
+export type Subscriptions = Schemas["Subscriptions"];
+export type Subscription = Schemas["Subscription"];
 
 export interface TransactionQuery {
   month?: string;
@@ -77,6 +90,23 @@ export const api = {
     }),
   bulkEdit: (edit: BulkEdit) =>
     request<Schemas["EditResult"]>("/api/transactions/bulk", { method: "POST", body: JSON.stringify(edit) }),
+  rules: () => request<Rule[]>("/api/rules"),
+  rulePreview: (q: string) => request<RulePreview>(`/api/rules/preview${qs({ q })}`),
+  createRule: (rule: RuleIn) => request<Rule>("/api/rules", { method: "POST", body: JSON.stringify(rule) }),
+  deleteRule: (id: number) => request<Schemas["Message"]>(`/api/rules/${id}`, { method: "DELETE" }),
+  review: (limit = 20) => request<ReviewQueue>(`/api/review${qs({ limit })}`),
+  markReviewed: (body: { ids?: string[]; reviewed?: boolean; before?: string }) =>
+    request<Schemas["EditResult"]>("/api/review", { method: "POST", body: JSON.stringify({ ids: [], ...body }) }),
+  settle: () => request<Settle>("/api/settle"),
+  addPayment: (p: PaymentIn) => request<Schemas["Message"]>("/api/payments", { method: "POST", body: JSON.stringify(p) }),
+  deletePayment: (id: number) => request<Schemas["Message"]>(`/api/payments/${id}`, { method: "DELETE" }),
+  budgets: (month?: string) => request<Budgets>(`/api/budgets${qs({ month })}`),
+  setBudget: (category: string, amount: number | null) =>
+    request<Schemas["Message"]>("/api/budgets", { method: "PUT", body: JSON.stringify({ category, amount }) }),
+  reserve: () => request<ReserveGoal>("/api/reserve"),
+  setReserve: (target_months: number, deadline: string) =>
+    request<ReserveGoal>("/api/reserve", { method: "PUT", body: JSON.stringify({ target_months, deadline }) }),
+  subscriptions: () => request<Subscriptions>("/api/subscriptions"),
   portfolio: () => request<Portfolio>("/api/portfolio"),
   sync: () => request<SyncResponse>("/api/sync", { method: "POST" }),
   connectToken: (itemId?: string) =>

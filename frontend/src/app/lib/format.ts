@@ -46,3 +46,13 @@ export const longDay = (iso: string) =>
   parseDay(iso).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
 
 export const shortDate = (iso: string) => parseDay(iso).toLocaleDateString("pt-BR");
+
+/** Valor digitado ("1.234,56", "1234.56", "R$ 200") → número; vazio ou inválido → 0. */
+export function parseMoney(s: string): number {
+  const t = s.replace(/[^\d,.-]/g, "");
+  const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** Número → texto para um campo de valor: 1234.5 → "1234,50". */
+export const moneyInput = (v: number) => (Math.round(v * 100) / 100).toFixed(2).replace(".", ",");

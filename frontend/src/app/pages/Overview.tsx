@@ -7,7 +7,7 @@ import { CategoryBars } from "../components/CategoryBars";
 import { SpendingPace } from "../components/SpendingPace";
 import { TransactionRow } from "../components/TransactionRow";
 import { Card, CardTitle, ErrorBox, Kpi, Loading } from "../components/ui";
-import { api, type CardSummary, type CashflowDay, type Transaction } from "../lib/api";
+import { api, type Budgets, type CardSummary, type CashflowDay, type Transaction } from "../lib/api";
 import { brl, monthName, monthTitle, pct, shiftMonth, signed } from "../lib/format";
 import { PATHS, useLoad } from "../lib/hooks";
 
@@ -35,12 +35,13 @@ export function Overview({ ctx }: { ctx: AppContext }) {
         api.tags(month),
         api.people(month),
         api.duplicates(),
+        api.budgets(month),
       ]),
     [month, reloadKey],
   );
   if (state.kind === "loading") return <Loading />;
   if (state.kind === "error") return <ErrorBox message={state.message} />;
-  const [ov, cf, cfPrev, own, recentPage, tags, people, dups] = state.data;
+  const [ov, cf, cfPrev, own, recentPage, tags, people, dups, budgets] = state.data;
   const usedTags = tags.filter((t) => t.count > 0);
   const owedPeople = people.filter((p) => p.owed > 0.005 || p.received > 0.005);
 
@@ -77,6 +78,23 @@ export function Overview({ ctx }: { ctx: AppContext }) {
             <span className="text-muted">ainda contam nos totais. Revise para os números ficarem certos.</span>
           </span>
           <span className="shrink-0 font-semibold text-warn">Revisar →</span>
+        </a>
+      )}
+      {!!ctx.toReview && (
+        <a
+          href={PATHS.review}
+          className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent-soft/60 px-4 py-3 text-sm hover:bg-accent-soft"
+        >
+          <span className="num grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-accent px-1.5 text-xs font-bold text-white" aria-hidden="true">
+            {ctx.toReview > 99 ? "99+" : ctx.toReview}
+          </span>
+          <span className="flex-1">
+            <strong className="font-semibold">
+              {ctx.toReview} {ctx.toReview === 1 ? "transação para conferir" : "transações para conferir"}
+            </strong>{" "}
+            <span className="text-muted">Diga de quem é cada uma; o app aprende com regras.</span>
+          </span>
+          <span className="shrink-0 font-semibold text-accent">Revisar →</span>
         </a>
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -165,14 +183,20 @@ export function Overview({ ctx }: { ctx: AppContext }) {
         </Card>
       </div>
 
-      {(usedTags.length > 0 || owedPeople.length > 0) && (
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <BudgetCard budgets={budgets} isCurrent={isCurrent} day={cut + 1} daysInMonth={cf.days.length} />
+        {owedPeople.length > 0 && (
+          <Card>
+            <CardTitle aside={<a href={PATHS.people} className="text-accent hover:underline">Acerto de contas</a>}>
+              Divisões em {monthName(month)}
+            </CardTitle>
+            <PeopleTotals people={owedPeople} />
+          </Card>
+        )}
+      </div>
+
+      {usedTags.length > 0 && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {owedPeople.length > 0 && (
-            <Card>
-              <CardTitle aside={monthTitle(month)}>Divisões com outras pessoas</CardTitle>
-              <PeopleTotals people={owedPeople} />
-            </Card>
-          )}
           {usedTags.length > 0 && (
             <Card>
               <CardTitle aside={<a href={PATHS.year} className="text-accent hover:underline">Ver no ano</a>}>Gastos por tag em {monthName(month)}</CardTitle>
@@ -184,6 +208,51 @@ export function Overview({ ctx }: { ctx: AppContext }) {
 
       {editing && <TxEditor tx={editing} onClose={() => setEditing(null)} onSaved={ctx.refresh} />}
     </div>
+  );
+}
+
+/** Tetos do mês, os mais apertados primeiro; sem teto definido, um convite para definir. */
+function BudgetCard({ budgets, isCurrent, day, daysInMonth }: { budgets: Budgets; isCurrent: boolean; day: number; daysInMonth: number }) {
+  const items = budgets.items.filter((i) => i.amount).slice(0, 5);
+  const link = <a href={`${PATHS.plan}?aba=orcamento`} className="text-accent hover:underline">{items.length ? "Editar" : "Definir"}</a>;
+  if (!items.length)
+    return (
+      <Card>
+        <CardTitle aside={link}>Orçamento do mês</CardTitle>
+        <p className="text-sm text-muted">
+          Defina um teto para as categorias que mais pesam (faculdade, compras, restaurantes…) e acompanhe aqui quanto já foi.
+        </p>
+      </Card>
+    );
+  const pace = isCurrent ? day / daysInMonth : 1;
+  return (
+    <Card>
+      <CardTitle aside={link}>Orçamento do mês</CardTitle>
+      <ul className="flex flex-col gap-3">
+        {items.map((i) => {
+          const ratio = i.spent / (i.amount ?? 1);
+          const color = ratio > 1 ? "var(--neg)" : ratio >= 0.8 ? "var(--warn)" : "var(--series-1)";
+          return (
+            <li key={i.category}>
+              <p className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="truncate font-medium">
+                  {i.category_label}
+                  {ratio > 1 && <span className="ml-2 text-xs font-semibold text-neg">estourou</span>}
+                </span>
+                <span className="num shrink-0">
+                  <strong className="font-semibold">{brl(i.spent)}</strong> <span className="text-muted">de {brl(i.amount)}</span>
+                </span>
+              </p>
+              <span className="relative mt-1.5 block h-1.5 rounded-full bg-surface-2">
+                <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.min(100, ratio * 100)}%`, background: color }} />
+                {isCurrent && <span className="absolute -top-0.5 -bottom-0.5 w-0.5 rounded bg-fg/60" style={{ left: `${pace * 100}%` }} aria-hidden="true" />}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {isCurrent && <p className="mt-3 text-xs text-faint">O tracinho marca o ritmo do mês (dia {day} de {daysInMonth}).</p>}
+    </Card>
   );
 }
 

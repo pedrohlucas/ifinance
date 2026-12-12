@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type Route = "overview" | "year" | "transactions" | "simulate" | "investments" | "connections" | "duplicates";
+export type Route =
+  | "overview"
+  | "year"
+  | "transactions"
+  | "review"
+  | "plan"
+  | "people"
+  | "investments"
+  | "connections"
+  | "duplicates";
 const ROUTES: Record<string, Route> = {
   "": "overview",
   "/": "overview",
   "/ano": "year",
   "/transacoes": "transactions",
-  "/simular": "simulate",
+  "/revisar": "review",
+  "/planejar": "plan",
+  "/simular": "plan", // link antigo: abre o Planejar na aba da compra
+  "/pessoas": "people",
   "/investimentos": "investments",
   "/conexoes": "connections",
   "/duplicadas": "duplicates",
@@ -15,7 +27,9 @@ export const PATHS: Record<Route, string> = {
   overview: "#/",
   year: "#/ano",
   transactions: "#/transacoes",
-  simulate: "#/simular",
+  review: "#/revisar",
+  plan: "#/planejar",
+  people: "#/pessoas",
   investments: "#/investimentos",
   connections: "#/conexoes",
   duplicates: "#/duplicadas",
@@ -24,7 +38,9 @@ export const PATHS: Record<Route, string> = {
 function parseHash(): { route: Route; params: URLSearchParams } {
   const raw = location.hash.replace(/^#/, "");
   const [path = "", query = ""] = raw.split("?");
-  return { route: ROUTES[path] ?? "overview", params: new URLSearchParams(query) };
+  const params = new URLSearchParams(query);
+  if (path === "/simular" && !params.has("aba")) params.set("aba", "compra");
+  return { route: ROUTES[path] ?? "overview", params };
 }
 
 /** Roteamento por hash: #/transacoes?categoria=Groceries */
@@ -80,4 +96,14 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): Load<T> {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return state;
+}
+
+/** Valor atrasado: para buscar enquanto a pessoa digita sem uma requisição por tecla. */
+export function useDebounced<T>(value: T, ms = 300): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return v;
 }

@@ -3,18 +3,11 @@ import type { AppContext } from "../App";
 import { Card, CardTitle, ErrorBox, Kpi, Loading } from "../components/ui";
 import { api, type Plan } from "../lib/api";
 import { niceTicks, useWidth } from "../lib/chart";
-import { brl, brlCompact, monthShort, monthTitle, signed } from "../lib/format";
+import { brl, brlCompact, monthShort, monthTitle, parseMoney, signed } from "../lib/format";
 import { useLoad } from "../lib/hooks";
 
 const QUICK = [1, 3, 6, 10, 12];
 const MIN_MONTHS = 12;
-
-/** "1.234,56" ou "1234.56" → número; vazio/inválido → 0. */
-function parseMoney(s: string): number {
-  const t = s.replace(/[^\d,.-]/g, "");
-  const n = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
 
 /** Parcela fixa (Price). Juros 0 → valor dividido igualmente. */
 function installment(value: number, n: number, ratePct: number): number {

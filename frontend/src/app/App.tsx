@@ -7,7 +7,9 @@ import { Connections } from "./pages/Connections";
 import { Duplicates } from "./pages/Duplicates";
 import { Investments } from "./pages/Investments";
 import { Overview } from "./pages/Overview";
-import { Simulate } from "./pages/Simulate";
+import { People } from "./pages/People";
+import { Plan } from "./pages/Plan";
+import { Review } from "./pages/Review";
 import { Transactions } from "./pages/Transactions";
 import { Year } from "./pages/Year";
 
@@ -15,7 +17,8 @@ const NAV: { route: Route; label: string; icon: IconName }[] = [
   { route: "overview", label: "Visão geral", icon: "overview" },
   { route: "year", label: "Ano", icon: "year" },
   { route: "transactions", label: "Transações", icon: "transactions" },
-  { route: "simulate", label: "Simular", icon: "simulate" },
+  { route: "review", label: "Revisar", icon: "review" },
+  { route: "plan", label: "Planejar", icon: "plan" },
   { route: "investments", label: "Investimentos", icon: "investments" },
 ];
 
@@ -23,7 +26,9 @@ const TITLES: Record<Route, string> = {
   overview: "Visão geral",
   year: "Seu ano",
   transactions: "Transações",
-  simulate: "Simular compra",
+  review: "Revisar transações",
+  plan: "Planejar",
+  people: "Acerto de contas",
   investments: "Investimentos",
   connections: "Conexões",
   duplicates: "Possíveis duplicadas",
@@ -37,6 +42,8 @@ export interface AppContext {
   status: Status;
   reloadKey: number;
   refresh: () => void;
+  /** Quantas transações faltam conferir (null enquanto carrega). */
+  toReview: number | null;
 }
 
 function freshness(status: Status | null): string | null {
@@ -57,8 +64,11 @@ export function App() {
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
 
+  const [toReview, setToReview] = useState<number | null>(null);
+
   useEffect(() => {
     api.status().then(setStatus).catch((e: unknown) => setNotice({ text: String(e), error: true }));
+    api.review(1).then((q) => setToReview(q.total)).catch(() => setToReview(null));
   }, [reloadKey]);
 
   // links com ?mes=AAAA-MM (ex.: clique numa célula do Ano) trocam o mês exibido
@@ -111,6 +121,7 @@ export function App() {
         status,
         reloadKey,
         refresh: () => setReloadKey((k) => k + 1),
+        toReview,
       }
     : null;
   const showMonth = route === "overview" || route === "transactions";
@@ -126,7 +137,7 @@ export function App() {
         </a>
         <nav aria-label="Principal" className="flex flex-col gap-1">
           {NAV.map((n) => (
-            <NavLink key={n.route} {...n} active={route === n.route} />
+            <NavLink key={n.route} {...n} active={route === n.route} badge={n.route === "review" ? toReview : null} />
           ))}
         </nav>
         <div className="mt-auto flex flex-col gap-1">
@@ -175,6 +186,14 @@ export function App() {
               <Icon name="sync" className={`size-4 ${syncing ? "animate-spin" : ""}`} />
               {syncing ? "Sincronizando…" : "Sincronizar"}
             </button>
+            <a
+              href={PATHS.connections}
+              aria-label="Conexões com os bancos"
+              title="Conexões"
+              className="grid size-9 place-items-center rounded-lg border border-line text-muted hover:text-fg md:hidden"
+            >
+              <Icon name="connections" className="size-4" />
+            </a>
             <button
               type="button"
               onClick={toggle}
@@ -208,8 +227,12 @@ export function App() {
             <Year ctx={ctx} />
           ) : route === "transactions" ? (
             <Transactions ctx={ctx} params={params} />
-          ) : route === "simulate" ? (
-            <Simulate ctx={ctx} />
+          ) : route === "review" ? (
+            <Review ctx={ctx} />
+          ) : route === "plan" ? (
+            <Plan ctx={ctx} params={params} />
+          ) : route === "people" ? (
+            <People ctx={ctx} />
           ) : route === "investments" ? (
             <Investments ctx={ctx} />
           ) : route === "duplicates" ? (
@@ -225,16 +248,21 @@ export function App() {
         aria-label="Principal"
         className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        {[...NAV, { route: "connections" as Route, label: "Conexões", icon: "connections" as IconName }].map((n) => (
+        {NAV.map((n) => (
           <a
             key={n.route}
             href={PATHS[n.route]}
             aria-current={route === n.route ? "page" : undefined}
-            className={`flex min-w-0 flex-col items-center gap-1 py-2 text-[10px] font-medium ${route === n.route ? "text-accent" : "text-muted"}`}
+            className={`relative flex min-w-0 flex-col items-center gap-1 py-2 text-[10px] font-medium ${route === n.route ? "text-accent" : "text-muted"}`}
             title={n.label}
           >
             <Icon name={n.icon} />
-            {n.label}
+            <span className="max-w-full truncate px-0.5">{n.label === "Investimentos" ? "Investir" : n.label}</span>
+            {n.route === "review" && !!toReview && (
+              <span className="absolute top-1 left-1/2 ml-1.5 rounded-full bg-accent px-1 text-[9px] leading-[14px] font-bold text-white">
+                {toReview > 99 ? "99+" : toReview}
+              </span>
+            )}
           </a>
         ))}
       </nav>
@@ -291,7 +319,19 @@ function Stepper({
   );
 }
 
-function NavLink({ route, label, icon, active }: { route: Route; label: string; icon: IconName; active: boolean }) {
+function NavLink({
+  route,
+  label,
+  icon,
+  active,
+  badge = null,
+}: {
+  route: Route;
+  label: string;
+  icon: IconName;
+  active: boolean;
+  badge?: number | null;
+}) {
   return (
     <a
       href={PATHS[route]}
@@ -301,7 +341,12 @@ function NavLink({ route, label, icon, active }: { route: Route; label: string; 
       }`}
     >
       <Icon name={icon} />
-      {label}
+      <span className="flex-1">{label}</span>
+      {!!badge && (
+        <span className="num rounded-full bg-accent px-1.5 text-[11px] leading-5 font-bold text-white" aria-label={`${badge} para conferir`}>
+          {badge > 999 ? "999+" : badge}
+        </span>
+      )}
     </a>
   );
 }

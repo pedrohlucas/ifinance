@@ -27,7 +27,7 @@ export function PeopleTotals({ people }: { people: PersonTotal[] }) {
             <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-surface-2">
               <span className="block h-full rounded-full bg-accent" style={{ width: `${(p.owed / max) * 100}%` }} />
             </span>
-            {p.received > 0.005 && <p className="num mt-1 text-xs text-muted">+ {brl(p.received)} em entradas que eram dela</p>}
+            {p.received > 0.005 && <p className="num mt-1 text-xs text-muted">+ {brl(p.received)} em entradas que eram de {p.person}</p>}
           </li>
         ))}
       </ul>

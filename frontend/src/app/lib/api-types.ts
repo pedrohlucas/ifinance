@@ -226,6 +226,199 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rules */
+        get: operations["rules_api_rules_get"];
+        put?: never;
+        /**
+         * Create Rule
+         * @description Cria a regra e aplica a todas as transações que ela pega (inclusive as já editadas).
+         */
+        post: operations["create_rule_api_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rule Preview
+         * @description Quantas transações uma regra com esse texto pegaria.
+         */
+        get: operations["rule_preview_api_rules_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Rule */
+        delete: operations["delete_rule_api_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review
+         * @description Transações ainda não conferidas (as que uma regra decide não entram).
+         */
+        get: operations["review_api_review_get"];
+        put?: never;
+        /** Mark Review */
+        post: operations["mark_review_api_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settle */
+        get: operations["get_settle_api_settle_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Payment
+         * @description Registra um pagamento de/para uma pessoa. Com transaction_id (Pix recebido), essa entrada
+         *     sai da sua receita: era a pessoa devolvendo a parte dela.
+         */
+        post: operations["add_payment_api_payments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Payment */
+        delete: operations["delete_payment_api_payments__payment_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Budgets */
+        get: operations["get_budgets_api_budgets_get"];
+        /**
+         * Put Budget
+         * @description Define o teto mensal de uma categoria; amount vazio ou 0 remove.
+         */
+        put: operations["put_budget_api_budgets_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reserve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Reserve */
+        get: operations["get_reserve_api_reserve_get"];
+        /** Put Reserve */
+        put: operations["put_reserve_api_reserve_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Subscriptions
+         * @description Cobranças que se repetem todo mês com valor parecido (Pix/TED ficam de fora).
+         */
+        get: operations["get_subscriptions_api_subscriptions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/portfolio": {
         parameters: {
             query?: never;
@@ -359,6 +552,37 @@ export interface components {
             credit_limit: number | null;
             /** Available Credit */
             available_credit: number | null;
+        };
+        /** BudgetIn */
+        BudgetIn: {
+            /** Category */
+            category: string;
+            /** Amount */
+            amount?: number | null;
+        };
+        /** BudgetItem */
+        BudgetItem: {
+            /** Category */
+            category: string;
+            /** Category Label */
+            category_label: string;
+            /** Amount */
+            amount: number | null;
+            /** Spent */
+            spent: number;
+            /** Avg */
+            avg: number;
+        };
+        /** Budgets */
+        Budgets: {
+            /** Month */
+            month: string;
+            /** Items */
+            items: components["schemas"]["BudgetItem"][];
+            /** Total Budget */
+            total_budget: number;
+            /** Total Spent */
+            total_spent: number;
         };
         /** BulkEdit */
         BulkEdit: {
@@ -567,6 +791,55 @@ export interface components {
             /** Investments */
             investments: components["schemas"]["Investment"][];
         };
+        /** Payment */
+        Payment: {
+            /** Id */
+            id: number;
+            /** Person */
+            person: string;
+            /** Amount */
+            amount: number;
+            /** Day */
+            day: string;
+            /** Transaction Id */
+            transaction_id: string | null;
+            /** Description */
+            description: string | null;
+            /** Note */
+            note: string | null;
+        };
+        /** PaymentIn */
+        PaymentIn: {
+            /** Person */
+            person: string;
+            /** Amount */
+            amount?: number | null;
+            /** Day */
+            day?: string | null;
+            /** Transaction Id */
+            transaction_id?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** PersonBalance */
+        PersonBalance: {
+            /** Person */
+            person: string;
+            /** Count */
+            count: number;
+            /** Owed */
+            owed: number;
+            /** Received */
+            received: number;
+            /** Paid */
+            paid: number;
+            /** You Paid */
+            you_paid: number;
+            /** Balance */
+            balance: number;
+            /** Payments */
+            payments: components["schemas"]["Payment"][];
+        };
         /** PersonTotal */
         PersonTotal: {
             /** Person */
@@ -678,6 +951,113 @@ export interface components {
             /** Ir Rate */
             ir_rate: number | null;
         };
+        /** ReserveGoal */
+        ReserveGoal: {
+            /** Target Months */
+            target_months: number;
+            /** Deadline */
+            deadline: string;
+            /** Monthly Expenses */
+            monthly_expenses: number;
+            /** Monthly Left */
+            monthly_left: number;
+            /** Saved */
+            saved: number;
+            /** Target */
+            target: number;
+            /** Missing */
+            missing: number;
+            /** Months Left */
+            months_left: number;
+            /** Per Month */
+            per_month: number;
+            /** Covered Months */
+            covered_months: number | null;
+            /** Base Months */
+            base_months: string[];
+        };
+        /** ReserveGoalIn */
+        ReserveGoalIn: {
+            /** Target Months */
+            target_months: number;
+            /** Deadline */
+            deadline: string;
+        };
+        /** ReviewIn */
+        ReviewIn: {
+            /**
+             * Ids
+             * @default []
+             */
+            ids: string[];
+            /**
+             * Reviewed
+             * @default true
+             */
+            reviewed: boolean;
+            /** Before */
+            before?: string | null;
+        };
+        /** ReviewQueue */
+        ReviewQueue: {
+            /** Total */
+            total: number;
+            /** Oldest */
+            oldest: string | null;
+            /** Results */
+            results: components["schemas"]["Transaction"][];
+        };
+        /** Rule */
+        Rule: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Pattern */
+            pattern: string;
+            /** Category */
+            category: string | null;
+            /** Category Label */
+            category_label?: string | null;
+            /** Owner */
+            owner: ("mine" | "not_mine") | null;
+            /** Created */
+            created: string;
+            /** Matches */
+            matches: number;
+        };
+        /** RuleIn */
+        RuleIn: {
+            /** Label */
+            label: string;
+            /** Category */
+            category?: string | null;
+            /** Owner */
+            owner?: ("mine" | "not_mine") | null;
+        };
+        /** RuleName */
+        RuleName: {
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
+        /** RulePreview */
+        RulePreview: {
+            /** Pattern */
+            pattern: string;
+            /** Count */
+            count: number;
+            /** Names */
+            names: components["schemas"]["RuleName"][];
+        };
+        /** Settle */
+        Settle: {
+            /** People */
+            people: components["schemas"]["PersonBalance"][];
+            /** Incoming */
+            incoming: components["schemas"]["Transaction"][];
+        };
         /** Slice */
         Slice: {
             /** Label */
@@ -709,6 +1089,38 @@ export interface components {
             months: string[];
             /** Today */
             today: string;
+        };
+        /** Subscription */
+        Subscription: {
+            /** Payee */
+            payee: string;
+            /** Name */
+            name: string;
+            /** Category */
+            category: string;
+            /** Category Label */
+            category_label: string;
+            /** Monthly */
+            monthly: number;
+            /** Yearly */
+            yearly: number;
+            /** Last Amount */
+            last_amount: number;
+            /** Last Date */
+            last_date: string;
+            /** Months */
+            months: number;
+            /** Active */
+            active: boolean;
+        };
+        /** Subscriptions */
+        Subscriptions: {
+            /** Items */
+            items: components["schemas"]["Subscription"][];
+            /** Monthly Total */
+            monthly_total: number;
+            /** Yearly Total */
+            yearly_total: number;
         };
         /** Suggestion */
         Suggestion: {
@@ -855,6 +1267,8 @@ export interface components {
              * @default []
              */
             splits: components["schemas"]["SplitPart"][];
+            /** Rule Id */
+            rule_id?: number | null;
         };
         /** TransactionEdit */
         TransactionEdit: {
@@ -1307,6 +1721,407 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rules_api_rules_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"][];
+                };
+            };
+        };
+    };
+    create_rule_api_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rule_preview_api_rules_preview_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_rule_api_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_api_review_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewQueue"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_review_api_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settle_api_settle_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settle"];
+                };
+            };
+        };
+    };
+    add_payment_api_payments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_payment_api_payments__payment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_budgets_api_budgets_get: {
+        parameters: {
+            query?: {
+                /** @description AAAA-MM */
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budgets"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_budget_api_budgets_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reserve_api_reserve_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReserveGoal"];
+                };
+            };
+        };
+    };
+    put_reserve_api_reserve_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReserveGoalIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReserveGoal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_subscriptions_api_subscriptions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscriptions"];
                 };
             };
         };

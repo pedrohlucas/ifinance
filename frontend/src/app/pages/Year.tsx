@@ -6,7 +6,7 @@ import { TagTotals } from "../components/TagTotals";
 import { Card, CardTitle, ErrorBox, Kpi, Loading } from "../components/ui";
 import { api, type MonthPoint, type YearReport } from "../lib/api";
 import { brl, monthName, pct, signed } from "../lib/format";
-import { go, useLoad } from "../lib/hooks";
+import { go, PATHS, useLoad } from "../lib/hooks";
 import { describe } from "../lib/text";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -116,7 +116,9 @@ export function Year({ ctx }: { ctx: AppContext }) {
         </Card>
         {owedPeople.length > 0 && (
           <Card>
-            <CardTitle aside={String(year)}>Divisões com outras pessoas</CardTitle>
+            <CardTitle aside={<a href={PATHS.people} className="text-accent hover:underline">Acerto de contas</a>}>
+              Divisões em {year}
+            </CardTitle>
             <PeopleTotals people={owedPeople} />
           </Card>
         )}
