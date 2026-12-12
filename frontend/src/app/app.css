@@ -19,6 +19,12 @@
   --series-ref: #6b7280; /* mês de comparação */
   --series-2: #00a888;   /* receita nos gráficos (aqua; valida com o azul em CVD) */
   --series-3: #e8743b;   /* compra simulada (laranja; valida com o azul em CVD) */
+  /* fatias da rosca de categorias, nesta ordem (validadas juntas; "Outras" usa --series-ref) */
+  --cat-1: #338ced;
+  --cat-2: #e76624;
+  --cat-3: #00a888;
+  --cat-4: #d28e05;
+  --cat-5: #e24d8b;
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -38,6 +44,11 @@
   --series-ref: #9aa1ad;
   --series-2: #008f74;
   --series-3: #d4622a;
+  --cat-1: #257de0;
+  --cat-2: #f47230;
+  --cat-3: #00b894;
+  --cat-4: #f2a600;
+  --cat-5: #ee7fac;
 }
 
 @theme inline {

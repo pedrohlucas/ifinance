@@ -3,7 +3,7 @@ import type { AppContext } from "../App";
 import { PeopleTotals } from "../components/PeopleTotals";
 import { TagTotals } from "../components/TagTotals";
 import { TxEditor } from "../components/TxEditor";
-import { CategoryBars } from "../components/CategoryBars";
+import { CategoryDonut } from "../components/CategoryDonut";
 import { SpendingPace } from "../components/SpendingPace";
 import { TransactionRow } from "../components/TransactionRow";
 import { Card, CardTitle, ErrorBox, Kpi, Loading } from "../components/ui";
@@ -160,39 +160,41 @@ export function Overview({ ctx }: { ctx: AppContext }) {
         <CardPanel card={ov.card} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card>
-          <CardTitle aside={monthTitle(month)}>Para onde foi o dinheiro</CardTitle>
-          <CategoryBars data={ov.by_category} month={month} />
-          {scheduled.expenses > 0 && <p className="mt-4 text-xs text-faint">Inclui parcelas do cartão agendadas para este mês.</p>}
-        </Card>
-        <Card>
-          <CardTitle aside={<a href={PATHS.transactions} className="text-accent hover:underline">Ver todas</a>}>
-            Últimas transações
-          </CardTitle>
-          {recent.length ? (
-            <ul className="-my-2 divide-y divide-line">
-              {recent.map((t) => (
-                <TransactionRow key={t.id} t={t} today={today} compact onOpen={setEditing} />
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted">Nenhuma transação neste mês.</p>
-          )}
-          <p className="mt-3 text-xs text-faint">Clique numa transação para corrigir a categoria ou adicionar tags.</p>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <BudgetCard budgets={budgets} isCurrent={isCurrent} day={cut + 1} daysInMonth={cf.days.length} />
-        {owedPeople.length > 0 && (
+      {/* duas colunas independentes: cards de alturas diferentes não deixam buraco */}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
           <Card>
-            <CardTitle aside={<a href={PATHS.people} className="text-accent hover:underline">Acerto de contas</a>}>
-              Divisões em {monthName(month)}
-            </CardTitle>
-            <PeopleTotals people={owedPeople} />
+            <CardTitle aside={monthTitle(month)}>Para onde foi o dinheiro</CardTitle>
+            <CategoryDonut data={ov.by_category} month={month} />
+            {scheduled.expenses > 0 && <p className="mt-4 text-xs text-faint">Inclui parcelas do cartão agendadas para este mês.</p>}
           </Card>
-        )}
+          <BudgetCard budgets={budgets} isCurrent={isCurrent} day={cut + 1} daysInMonth={cf.days.length} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <Card>
+            <CardTitle aside={<a href={PATHS.transactions} className="text-accent hover:underline">Ver todas</a>}>
+              Últimas transações
+            </CardTitle>
+            {recent.length ? (
+              <ul className="-my-2 divide-y divide-line">
+                {recent.map((t) => (
+                  <TransactionRow key={t.id} t={t} today={today} compact onOpen={setEditing} />
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">Nenhuma transação neste mês.</p>
+            )}
+            <p className="mt-3 text-xs text-faint">Clique numa transação para corrigir a categoria ou adicionar tags.</p>
+          </Card>
+          {owedPeople.length > 0 && (
+            <Card>
+              <CardTitle aside={<a href={PATHS.people} className="text-accent hover:underline">Acerto de contas</a>}>
+                Divisões em {monthName(month)}
+              </CardTitle>
+              <PeopleTotals people={owedPeople} />
+            </Card>
+          )}
+        </div>
       </div>
 
       {usedTags.length > 0 && (
