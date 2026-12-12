@@ -5,6 +5,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from .names import payee_key
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
     id            TEXT PRIMARY KEY,
@@ -81,6 +83,40 @@ CREATE TABLE IF NOT EXISTS tx_splits (
     PRIMARY KEY (transaction_id, person)
 );
 CREATE INDEX IF NOT EXISTS idx_tx_splits_person ON tx_splits(person);
+-- Regras automáticas: quando o nome normalizado (transactions.payee) contém `pattern`, aplica a
+-- categoria e/ou "de quem é". Edição manual de uma transação vence a regra. Aplicadas por classify.
+CREATE TABLE IF NOT EXISTS rules (
+    id        INTEGER PRIMARY KEY,
+    pattern   TEXT NOT NULL UNIQUE,  -- names.payee_key() do que o usuário escreveu
+    label     TEXT NOT NULL,         -- como o usuário escreveu
+    category  TEXT,                  -- NULL = não mexe na categoria
+    owner     TEXT CHECK (owner IN ('mine','not_mine')),  -- NULL = não mexe
+    created   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Caixa de revisão: transações que o usuário já conferiu.
+CREATE TABLE IF NOT EXISTS tx_reviewed (
+    transaction_id TEXT PRIMARY KEY,
+    at             TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Acerto de contas: pagamentos entre você e uma pessoa das divisões.
+-- amount > 0: a pessoa te pagou; < 0: você pagou a ela.
+CREATE TABLE IF NOT EXISTS person_payments (
+    id             INTEGER PRIMARY KEY,
+    person         TEXT NOT NULL COLLATE NOCASE,
+    amount         REAL NOT NULL CHECK (amount <> 0),
+    day            TEXT NOT NULL,
+    transaction_id TEXT UNIQUE,   -- o Pix recebido que quitou (opcional)
+    note           TEXT
+);
+-- Orçamento mensal por categoria (categoria como aparece em tx.category).
+CREATE TABLE IF NOT EXISTS budgets (
+    category TEXT PRIMARY KEY,
+    amount   REAL NOT NULL CHECK (amount > 0)
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS investments (
     id            TEXT PRIMARY KEY,
     item_id       TEXT NOT NULL REFERENCES items(id),
@@ -97,21 +133,23 @@ CREATE TABLE IF NOT EXISTS investments (
 # Relatórios leem daqui.
 VIEW_SQL = """CREATE VIEW tx AS
     SELECT t.id, t.account_id, t.date, t.day, t.month, t.description, t.amount, t.type,
-           COALESCE(o.category, t.category) AS category, t.category AS bank_category,
+           COALESCE(o.category, r.category, t.category) AS category, t.category AS bank_category,
            o.category IS NOT NULL AS category_overridden,
-           x.transaction_id IS NOT NULL AS excluded, x.reason AS excluded_reason,
+           t.kind IN ('not_mine','duplicate') AS excluded,
+           CASE WHEN t.kind IN ('not_mine','duplicate') THEN t.kind END AS excluded_reason,
            t.status, t.currency, t.raw,
            t.op_type, t.bill_date, t.installment, t.installments, t.kind, t.linked_id, t.dup_of,
-           COALESCE(t.my_share, 1) AS my_share
+           COALESCE(t.my_share, 1) AS my_share, t.payee, t.rule_id
     FROM transactions t
     LEFT JOIN tx_overrides o ON o.transaction_id = t.id
-    LEFT JOIN tx_excluded x ON x.transaction_id = t.id"""
+    LEFT JOIN rules r ON r.id = t.rule_id"""
 INDEXES = """
 CREATE INDEX IF NOT EXISTS idx_tx_account_date ON transactions(account_id, date);
 CREATE INDEX IF NOT EXISTS idx_tx_month_kind ON transactions(month, kind);
 CREATE INDEX IF NOT EXISTS idx_tx_account_day ON transactions(account_id, day);
 CREATE INDEX IF NOT EXISTS idx_tx_dup ON transactions(dup_of) WHERE dup_of IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_tx_description ON transactions(description);
+CREATE INDEX IF NOT EXISTS idx_tx_payee ON transactions(payee);
 """
 
 # Colunas novas de `transactions` (bancos criados antes delas ganham via ALTER TABLE).
@@ -120,7 +158,10 @@ _TX_COLUMNS = {
     "installment": "INTEGER", "installments": "INTEGER",
     "kind": "TEXT", "linked_id": "TEXT", "dup_of": "TEXT",
     "my_share": "REAL",  # sua parte quando o valor é dividido (NULL = 1, tudo seu); ver tx_splits
+    "payee": "TEXT",     # names.payee_key(description): junta variações do mesmo nome
+    "rule_id": "INTEGER",  # regra automática que casou (classify)
 }
+_LATE_COLUMNS = {"my_share", "payee", "rule_id"}  # não exigem refazer o que vem de `raw`
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -128,8 +169,16 @@ def _migrate(conn: sqlite3.Connection) -> None:
     missing = [c for c in _TX_COLUMNS if c not in have]
     for col in missing:
         conn.execute(f"ALTER TABLE transactions ADD COLUMN {col} {_TX_COLUMNS[col]}")
-    if missing == ["my_share"]:
+    if "my_share" in missing:
         refresh_shares(conn)
+    if "payee" in missing:
+        conn.executemany(
+            "UPDATE transactions SET payee=? WHERE id=?",
+            [(payee_key(r[1]), r[0]) for r in conn.execute("SELECT id, description FROM transactions")],
+        )
+    if "rule_id" in missing:
+        conn.execute("UPDATE transactions SET kind = NULL")  # reclassifica para aplicar regras
+    if missing and set(missing) <= _LATE_COLUMNS:
         conn.commit()
     elif missing:  # preenche o que antes só existia dentro de `raw`
         conn.execute(
@@ -227,14 +276,14 @@ def upsert_account(conn: sqlite3.Connection, acc: dict[str, Any]) -> None:
 
 _TX_INSERT = """
 INSERT INTO transactions (id, account_id, date, description, amount, type, category, status, currency, raw,
-                          day, month, op_type, bill_date, installment, installments, kind)
-VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)
+                          day, month, op_type, bill_date, installment, installments, payee, kind)
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)
 ON CONFLICT(id) DO UPDATE SET
     account_id=excluded.account_id, date=excluded.date, description=excluded.description,
     amount=excluded.amount, type=excluded.type, category=excluded.category, status=excluded.status,
     currency=excluded.currency, raw=excluded.raw, day=excluded.day, month=excluded.month,
     op_type=excluded.op_type, bill_date=excluded.bill_date, installment=excluded.installment,
-    installments=excluded.installments, kind=NULL
+    installments=excluded.installments, payee=excluded.payee, kind=NULL
 """
 
 
@@ -247,7 +296,7 @@ def upsert_transaction(conn: sqlite3.Connection, tx: dict[str, Any]) -> None:
             tx["id"], tx["accountId"], tx["date"], tx.get("description"), tx["amount"],
             tx.get("type"), tx.get("category"), tx.get("status"), tx.get("currencyCode"), _raw(tx),
             tx["date"][:10], tx["date"][:7], tx.get("operationType"), meta.get("billForecastDate"),
-            meta.get("installmentNumber"), meta.get("totalInstallments"),
+            meta.get("installmentNumber"), meta.get("totalInstallments"), payee_key(tx.get("description")),
         ),
     )
 
@@ -256,7 +305,7 @@ def delete_transactions(conn: sqlite3.Connection, ids: list[str]) -> None:
     """Apaga transações e o que o usuário marcou nelas."""
     for i in range(0, len(ids), 500):
         chunk = [(x,) for x in ids[i:i + 500]]
-        for table in ("tx_overrides", "tx_tags", "tx_flags", "tx_excluded", "tx_splits"):
+        for table in ("tx_overrides", "tx_tags", "tx_flags", "tx_excluded", "tx_splits", "tx_reviewed"):
             conn.executemany(f"DELETE FROM {table} WHERE transaction_id=?", chunk)
         conn.executemany("DELETE FROM transactions WHERE id=?", chunk)
     if ids:

@@ -223,7 +223,7 @@ def search_transactions(
                COALESCE(t.category,'Sem categoria') AS category, t.status,
                t.bank_category, t.category_overridden, t.my_share,
                a.name AS account, a.type AS account_type, i.connector,
-               t.kind, t.installment, t.installments, t.linked_id, t.dup_of AS duplicate_of
+               t.kind, t.installment, t.installments, t.linked_id, t.dup_of AS duplicate_of, t.rule_id
         {base} ORDER BY t.date DESC, t.id LIMIT ? OFFSET ?
         """,
         [*params, limit, offset],
@@ -264,7 +264,7 @@ def search_transactions_where(conn: sqlite3.Connection, where: str, params: list
                    COALESCE(t.category,'Sem categoria') AS category, t.status,
                    t.bank_category, t.category_overridden, t.my_share,
                    a.name AS account, a.type AS account_type, i.connector,
-                   t.kind, t.installment, t.installments, t.linked_id, t.dup_of AS duplicate_of
+                   t.kind, t.installment, t.installments, t.linked_id, t.dup_of AS duplicate_of, t.rule_id
             FROM tx t JOIN accounts a ON a.id = t.account_id JOIN items i ON i.id = a.item_id
             WHERE {where} ORDER BY t.date DESC, t.id""",
         params,
@@ -415,16 +415,16 @@ def edit_transactions(
     if not ids:
         return 0
     q = ",".join("?" * len(ids))
-    rows = conn.execute(f"SELECT id, description FROM transactions WHERE id IN ({q})", ids).fetchall()
+    rows = conn.execute(f"SELECT id, payee FROM transactions WHERE id IN ({q})", ids).fetchall()
     if len(rows) != len(ids):
         raise KeyError(next(iter(set(ids) - {r["id"] for r in rows})))
     scope = ids
-    if same_description:
-        descs = list({r["description"] for r in rows if r["description"]})
-        if descs:
-            dq = ",".join("?" * len(descs))
+    if same_description:  # mesmo nome (normalizado: junta maiúsculas/acentos diferentes)
+        payees = list({r["payee"] for r in rows if r["payee"]})
+        if payees:
+            dq = ",".join("?" * len(payees))
             scope = list(dict.fromkeys(
-                ids + [r[0] for r in conn.execute(f"SELECT id FROM transactions WHERE description IN ({dq})", descs)]
+                ids + [r[0] for r in conn.execute(f"SELECT id FROM transactions WHERE payee IN ({dq})", payees)]
             ))
     touched: set[str] = set()
     if reset_category:
@@ -449,7 +449,12 @@ def edit_transactions(
         )
         touched.update(scope)
     elif not_mine is False:
-        conn.executemany("DELETE FROM tx_excluded WHERE transaction_id=? AND reason='not_mine'", [(i,) for i in scope])
+        # grava "é minha" explicitamente: assim vence uma regra que diga o contrário
+        conn.executemany(
+            "INSERT INTO tx_excluded(transaction_id, reason) VALUES (?, 'mine') "
+            "ON CONFLICT(transaction_id) DO UPDATE SET reason='mine' WHERE reason <> 'duplicate'",
+            [(i,) for i in scope],
+        )
         touched.update(scope)
     if duplicate is True:
         conn.executemany(
@@ -485,6 +490,8 @@ def edit_transactions(
             )
         conn.execute("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM tx_tags)")  # tag sem uso some
         touched.update(ids)
+    if touched:  # mexeu, conferiu: sai da caixa de revisão
+        conn.executemany("INSERT OR IGNORE INTO tx_reviewed(transaction_id) VALUES (?)", [(i,) for i in touched])
     conn.commit()
     if touched:
         _reclassify(conn)  # categoria e marcações mudam o kind (ex.: virou transferência própria)
@@ -661,13 +668,13 @@ def year_report(conn: sqlite3.Connection, year: int, top: int = 10) -> dict[str,
     categories = [c for c in categories if c["total"] > 0.005]
 
     biggest = _rows(conn.execute(
-        f"""SELECT t.description, COUNT(*) AS count, SUM({EXPENSE_VALUE}) AS total,
+        f"""SELECT MAX(t.description) AS description, COUNT(*) AS count, SUM({EXPENSE_VALUE}) AS total,
                    MAX(ABS(t.amount)) AS largest, MAX(t.day) AS last_date,
-                   (SELECT COALESCE(t2.category,'Sem categoria') FROM tx t2 WHERE t2.description = t.description
+                   (SELECT COALESCE(t2.category,'Sem categoria') FROM tx t2 WHERE t2.payee = t.payee
                     ORDER BY t2.date DESC LIMIT 1) AS category
             FROM tx t WHERE {EXPENSE_WHERE} AND t.type='DEBIT' AND t.month BETWEEN ? AND ?
-              AND t.description IS NOT NULL
-            GROUP BY t.description ORDER BY total DESC LIMIT ?""",
+              AND COALESCE(t.payee,'') <> ''
+            GROUP BY t.payee ORDER BY total DESC LIMIT ?""",
         (lo, hi, top),
     ))
     for row in biggest:

@@ -148,8 +148,27 @@ def compute(rows: list[dict[str, Any]]) -> dict[str, tuple[str, str | None, str 
     return out
 
 
+def _load_rules(conn: sqlite3.Connection) -> list[tuple[int, str, str | None, str | None]]:
+    """(id, pattern, category, owner), padrão mais longo primeiro (o mais específico vence)."""
+    if not _table_exists(conn, "rules"):
+        return []
+    rules = [tuple(r) for r in conn.execute("SELECT id, pattern, category, owner FROM rules")]
+    return sorted(rules, key=lambda r: (-len(r[1]), r[0]))  # type: ignore[return-value]
+
+
+def match_rule(rules: list[tuple[int, str, str | None, str | None]], payee: str | None) -> tuple | None:
+    if payee:
+        for rule in rules:
+            if rule[1] in payee:
+                return rule
+    return None
+
+
 def run(conn: sqlite3.Connection) -> int:
-    """Reclassifica tudo e grava só o que mudou. Devolve quantas linhas mudaram. Não faz commit."""
+    """Reclassifica tudo e grava só o que mudou. Devolve quantas linhas mudaram. Não faz commit.
+
+    Camadas (a de cima vence): edição manual (tx_overrides / tx_excluded) > regra (rules) > banco.
+    As regras são aplicadas aqui, ao montar as linhas; compute() continua pura."""
     excluded = (
         "(SELECT COALESCE(NULLIF(e.reason,''),'not_mine') FROM tx_excluded e WHERE e.transaction_id = t.id)"
         if _table_exists(conn, "tx_excluded") else "NULL"
@@ -158,20 +177,35 @@ def run(conn: sqlite3.Connection) -> int:
         "(SELECT f.not_duplicate FROM tx_flags f WHERE f.transaction_id = t.id)"
         if _table_exists(conn, "tx_flags") else "0"
     )
+    has_rule_col = any(r[1] == "rule_id" for r in conn.execute("PRAGMA table_info(transactions)"))
+    payee_col = "t.payee, t.rule_id AS old_rule" if has_rule_col else "NULL AS payee, NULL AS old_rule"
     rows = [dict(r) for r in conn.execute(
         f"""SELECT t.id, t.account_id, a.type AS acc_type, t.day, t.description, t.amount, t.type,
-                   COALESCE(o.category, t.category) AS category, t.op_type,
+                   o.category AS manual_category, t.category AS bank_category, t.op_type, {payee_col},
                    t.kind AS old_kind, t.linked_id AS old_linked, t.dup_of AS old_dup,
                    {excluded} AS excluded, {not_dup} AS not_duplicate
             FROM transactions t JOIN accounts a ON a.id = t.account_id
             LEFT JOIN tx_overrides o ON o.transaction_id = t.id"""
     )]
+    rules = _load_rules(conn)
+    for r in rows:
+        rule = match_rule(rules, r["payee"])
+        r["rule_id"] = rule[0] if rule else None
+        r["category"] = r["manual_category"] or (rule and rule[2]) or r["bank_category"]
+        if r["excluded"] == "mine":  # o usuário disse "é minha" nesta transação: vence a regra
+            r["excluded"] = None
+        elif not r["excluded"] and rule and rule[3] == "not_mine":
+            r["excluded"] = "not_mine"
     result = compute(rows)
     changed = [
-        (*result[r["id"]], r["id"]) for r in rows
-        if result[r["id"]] != (r["old_kind"], r["old_linked"], r["old_dup"])
+        (*result[r["id"]], r["rule_id"], r["id"]) for r in rows
+        if result[r["id"]] != (r["old_kind"], r["old_linked"], r["old_dup"]) or r["rule_id"] != r["old_rule"]
     ]
-    conn.executemany("UPDATE transactions SET kind=?, linked_id=?, dup_of=? WHERE id=?", changed)
+    if has_rule_col:
+        conn.executemany("UPDATE transactions SET kind=?, linked_id=?, dup_of=?, rule_id=? WHERE id=?", changed)
+    else:
+        conn.executemany("UPDATE transactions SET kind=?, linked_id=?, dup_of=? WHERE id=?",
+                         [(k, li, d, i) for k, li, d, _, i in changed])
     return len(changed)
 
 

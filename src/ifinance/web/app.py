@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from .. import db, portfolio, reports
+from .. import db, planning, portfolio, reports
 from ..categories import PT as CATEGORY_PT
 from ..categories import label as category_label
 from ..config import Settings
@@ -193,6 +193,112 @@ def create_app(settings: Settings | None = None, client: PluggyClient | None = N
     def people(period: Period = None):
         """Com quem você dividiu gastos no período e quanto foi a parte de cada pessoa."""
         return reports.people_totals(cx(), period)
+
+    # --- regras automáticas ---------------------------------------------
+    def _rule_out(r: dict) -> dict:
+        return {**r, "category_label": category_label(r["category"]) if r["category"] else None}
+
+    @app.get("/api/rules", response_model=list[S.Rule])
+    def rules():
+        return [_rule_out(r) for r in planning.list_rules(cx())]
+
+    @app.get("/api/rules/preview", response_model=S.RulePreview)
+    def rule_preview(q: Annotated[str, Query(min_length=1, max_length=80)]):
+        """Quantas transações uma regra com esse texto pegaria."""
+        return planning.preview_rule(cx(), q)
+
+    @app.post("/api/rules", response_model=S.Rule)
+    def create_rule(body: S.RuleIn):
+        """Cria a regra e aplica a todas as transações que ela pega (inclusive as já editadas)."""
+        try:
+            return _rule_out(planning.create_rule(cx(), body.label, body.category, body.owner))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.delete("/api/rules/{rule_id}", response_model=S.Message)
+    def delete_rule(rule_id: int):
+        if not planning.delete_rule(cx(), rule_id):
+            raise HTTPException(404, "Regra não encontrada")
+        return {"ok": str(rule_id)}
+
+    # --- caixa de revisão ------------------------------------------------
+    def _with_labels(txs: list[dict]) -> list[dict]:
+        for t in txs:
+            t["category_label"] = category_label(t["category"])
+        return txs
+
+    @app.get("/api/review", response_model=S.ReviewQueue)
+    def review(limit: Annotated[int, Query(ge=1, le=100)] = 20):
+        """Transações ainda não conferidas (as que uma regra decide não entram)."""
+        q = planning.review_queue(cx(), limit)
+        _with_labels(q["results"])
+        return q
+
+    @app.post("/api/review", response_model=S.EditResult)
+    def mark_review(body: S.ReviewIn):
+        return {"updated": planning.mark_reviewed(cx(), body.ids, body.reviewed, body.before)}
+
+    # --- acerto de contas ------------------------------------------------
+    @app.get("/api/settle", response_model=S.Settle)
+    def get_settle():
+        res = planning.settle(cx())
+        _with_labels(res["incoming"])
+        return res
+
+    @app.post("/api/payments", response_model=S.Message)
+    def add_payment(body: S.PaymentIn):
+        """Registra um pagamento de/para uma pessoa. Com transaction_id (Pix recebido), essa entrada
+        sai da sua receita: era a pessoa devolvendo a parte dela."""
+        try:
+            pid = planning.add_payment(cx(), body.person, body.amount, body.day, body.transaction_id, body.note)
+        except KeyError:
+            raise HTTPException(404, "Transação não encontrada") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"ok": str(pid)}
+
+    @app.delete("/api/payments/{payment_id}", response_model=S.Message)
+    def delete_payment(payment_id: int):
+        if not planning.delete_payment(cx(), payment_id):
+            raise HTTPException(404, "Pagamento não encontrado")
+        return {"ok": str(payment_id)}
+
+    # --- orçamento, reserva, assinaturas ---------------------------------
+    @app.get("/api/budgets", response_model=S.Budgets)
+    def get_budgets(month: Month = None):
+        res = planning.budgets(cx(), month or date.today().strftime("%Y-%m"))
+        for i in res["items"]:
+            i["category_label"] = category_label(i["category"])
+        return res
+
+    @app.put("/api/budgets", response_model=S.Message)
+    def put_budget(body: S.BudgetIn):
+        """Define o teto mensal de uma categoria; amount vazio ou 0 remove."""
+        try:
+            planning.set_budget(cx(), body.category, body.amount)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"ok": body.category}
+
+    @app.get("/api/reserve", response_model=S.ReserveGoal)
+    def get_reserve():
+        return planning.reserve_goal(cx())
+
+    @app.put("/api/reserve", response_model=S.ReserveGoal)
+    def put_reserve(body: S.ReserveGoalIn):
+        try:
+            planning.set_reserve_goal(cx(), body.target_months, body.deadline)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return planning.reserve_goal(cx())
+
+    @app.get("/api/subscriptions", response_model=S.Subscriptions)
+    def get_subscriptions():
+        """Cobranças que se repetem todo mês com valor parecido (Pix/TED ficam de fora)."""
+        res = planning.subscriptions(cx())
+        for i in res["items"]:
+            i["category_label"] = category_label(i["category"])
+        return res
 
     @app.get("/api/portfolio", response_model=S.Portfolio)
     def get_portfolio():

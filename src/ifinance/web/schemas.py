@@ -123,6 +123,7 @@ class Transaction(BaseModel):
     tags: list[str] = []
     my_share: float = 1  # fração sua quando o valor é dividido com outras pessoas
     splits: list["SplitPart"] = []  # parte de cada outra pessoa, em reais
+    rule_id: int | None = None  # regra automática que decidiu categoria/de quem é
 
 
 class CategoryOption(BaseModel):
@@ -304,6 +305,141 @@ class DuplicatePair(BaseModel):
 
 class EditResult(BaseModel):
     updated: int
+
+
+
+# --- regras, revisão, acerto de contas, orçamento, reserva, assinaturas ---
+
+class Rule(BaseModel):
+    id: int
+    label: str  # como você escreveu
+    pattern: str  # versão normalizada usada para casar com o nome
+    category: str | None
+    category_label: str | None = None
+    owner: Literal["mine", "not_mine"] | None
+    created: str
+    matches: int  # transações que ela decide hoje
+
+
+class RuleIn(BaseModel):
+    label: str = Field(min_length=3, max_length=80)
+    category: str | None = None
+    owner: Literal["mine", "not_mine"] | None = None
+
+
+class RuleName(BaseModel):
+    name: str
+    count: int
+
+
+class RulePreview(BaseModel):
+    pattern: str
+    count: int
+    names: list[RuleName]
+
+
+class ReviewQueue(BaseModel):
+    total: int  # quantas faltam conferir
+    oldest: str | None  # data da mais antiga na fila
+    results: list[Transaction]
+
+
+class ReviewIn(BaseModel):
+    ids: list[str] = []
+    reviewed: bool = True
+    before: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")  # todas da fila antes desta data
+
+
+class Payment(BaseModel):
+    id: int
+    person: str
+    amount: float  # > 0: a pessoa te pagou; < 0: você pagou a ela
+    day: str
+    transaction_id: str | None
+    description: str | None  # da entrada ligada
+    note: str | None
+
+
+class PersonBalance(BaseModel):
+    person: str
+    count: int
+    owed: float  # parte dela nos seus gastos
+    received: float  # parte dela no que entrou para você
+    paid: float  # o que ela já te pagou
+    you_paid: float  # o que você pagou a ela
+    balance: float  # > 0: ela te deve; < 0: você deve a ela
+    payments: list[Payment]
+
+
+class Settle(BaseModel):
+    people: list[PersonBalance]
+    incoming: list[Transaction]  # entradas recentes que podem ser alguém te pagando
+
+
+class PaymentIn(BaseModel):
+    person: str = Field(min_length=1, max_length=60)
+    amount: float | None = None
+    day: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    transaction_id: str | None = None
+    note: str | None = None
+
+
+class BudgetItem(BaseModel):
+    category: str
+    category_label: str
+    amount: float | None  # teto do mês (None = sem orçamento)
+    spent: float  # quanto já foi no mês
+    avg: float  # média dos 3 meses anteriores
+
+
+class Budgets(BaseModel):
+    month: str
+    items: list[BudgetItem]
+    total_budget: float
+    total_spent: float  # só das categorias com teto
+
+
+class BudgetIn(BaseModel):
+    category: str
+    amount: float | None = Field(default=None, ge=0)
+
+
+class ReserveGoal(BaseModel):
+    target_months: float
+    deadline: str
+    monthly_expenses: float
+    monthly_left: float
+    saved: float
+    target: float
+    missing: float
+    months_left: int
+    per_month: float
+    covered_months: float | None
+    base_months: list[str]
+
+
+class ReserveGoalIn(BaseModel):
+    target_months: float = Field(ge=0.5, le=24)
+    deadline: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+class Subscription(BaseModel):
+    payee: str
+    name: str
+    category: str
+    category_label: str
+    monthly: float
+    yearly: float
+    last_amount: float
+    last_date: str
+    months: int  # em quantos dos últimos 6 meses apareceu
+    active: bool  # cobrou nos últimos 40 dias
+
+
+class Subscriptions(BaseModel):
+    items: list[Subscription]
+    monthly_total: float
+    yearly_total: float
 
 
 Transaction.model_rebuild()
