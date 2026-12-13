@@ -4,37 +4,13 @@ import { CategoryDonut } from "../components/CategoryDonut";
 import { Icon } from "../components/Icon";
 import { TransactionRow } from "../components/TransactionRow";
 import { TxEditor } from "../components/TxEditor";
-import {
-  Badge,
-  Card,
-  CardTitle,
-  ErrorBox,
-  Kpi,
-  Loading,
-} from "../components/ui";
-import {
-  api,
-  type BillPoint,
-  type CardBill,
-  type Transaction,
-} from "../lib/api";
+import { Badge, Card, CardTitle, ErrorBox, Kpi, Loading } from "../components/ui";
+import { api, type BillPoint, type CardBill, type Transaction } from "../lib/api";
 import { niceTicks, topRoundedBar, useWidth } from "../lib/chart";
-import {
-  brl,
-  brlCompact,
-  dayMonth,
-  monthName,
-  monthShort,
-  monthTitle,
-  parseDay,
-  pct,
-} from "../lib/format";
+import { brl, brlCompact, dayMonth, monthName, monthShort, monthTitle, parseDay, pct } from "../lib/format";
 import { go, PATHS, useLoad } from "../lib/hooks";
 
-const STATUS: Record<
-  BillPoint["status"],
-  { label: string; tone: "accent" | "neutral" | "warn" }
-> = {
+const STATUS: Record<BillPoint["status"], { label: string; tone: "accent" | "neutral" | "warn" }> = {
   open: { label: "Aberta", tone: "accent" },
   closed: { label: "Fechada", tone: "neutral" },
   future: { label: "Próxima", tone: "warn" },
@@ -51,20 +27,13 @@ type Filter = (typeof FILTERS)[number]["id"];
 const MINE = "var(--series-1)";
 const OTHERS = "var(--series-ref)";
 
-const daysBetween = (a: string, b: string) =>
-  Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / 86_400_000);
+const daysBetween = (a: string, b: string) => Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / 86_400_000);
 
 /**
  * Análise de uma fatura do cartão. Sem `?f=AAAA-MM`, abre a fatura aberta — em dezembro, a que
  * vence em janeiro. O mês da fatura é o do vencimento.
  */
-export function Bill({
-  ctx,
-  params,
-}: {
-  ctx: AppContext;
-  params: URLSearchParams;
-}) {
+export function Bill({ ctx, params }: { ctx: AppContext; params: URLSearchParams }) {
   const raw = params.get("f");
   const wanted = raw && /^\d{4}-\d{2}$/.test(raw) ? raw : undefined;
   const state = useLoad(() => api.cardBill(wanted), [wanted, ctx.reloadKey]);
@@ -87,8 +56,7 @@ export function Bill({
       <Card>
         <p className="font-semibold">Nenhuma fatura de cartão encontrada.</p>
         <p className="mt-1 text-sm text-muted">
-          Quando um cartão de crédito estiver conectado, as faturas aparecem
-          aqui, uma por mês de vencimento.
+          Quando um cartão de crédito estiver conectado, as faturas aparecem aqui, uma por mês de vencimento.
         </p>
       </Card>
     );
@@ -103,22 +71,14 @@ export function Bill({
         <CardTitle aside={<Legend />}>Faturas mês a mês</CardTitle>
         <BillBars bills={visibleBills(b)} selected={b.bill} />
         <p className="mt-2 text-xs text-faint">
-          As próximas faturas mostram só as parcelas já lançadas; compras novas
-          ainda vão entrar. Clique numa barra para abrir a fatura.
+          As próximas faturas mostram só as parcelas já lançadas; compras novas ainda vão entrar. Clique numa barra para abrir a
+          fatura.
         </p>
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card>
-          <CardTitle
-            aside={
-              category ? (
-                <ClearCategory onClear={() => setCategory(null)} />
-              ) : (
-                "clique para filtrar"
-              )
-            }
-          >
+          <CardTitle aside={category ? <ClearCategory onClear={() => setCategory(null)} /> : "clique para filtrar"}>
             Sua parte por categoria
           </CardTitle>
           <CategoryDonut
@@ -149,13 +109,7 @@ export function Bill({
         onOpen={setEditing}
       />
 
-      {editing && (
-        <TxEditor
-          tx={editing}
-          onClose={() => setEditing(null)}
-          onSaved={ctx.refresh}
-        />
-      )}
+      {editing && <TxEditor tx={editing} onClose={() => setEditing(null)} onSaved={ctx.refresh} />}
     </div>
   );
 }
@@ -175,8 +129,7 @@ function BillPicker({ b }: { b: CardBill }) {
   const i = names.indexOf(b.bill!);
   const prev = i > 0 ? names[i - 1] : null;
   const next = i >= 0 && i < names.length - 1 ? names[i + 1] : null;
-  const btn =
-    "grid size-9 place-items-center rounded-lg border border-line text-muted hover:text-fg disabled:opacity-40";
+  const btn = "grid size-9 place-items-center rounded-lg border border-line text-muted hover:text-fg disabled:opacity-40";
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -200,8 +153,7 @@ function BillPicker({ b }: { b: CardBill }) {
         >
           {[...b.bills].reverse().map((x) => (
             <option key={x.bill} value={x.bill}>
-              Fatura de {monthTitle(x.bill).toLowerCase()} ·{" "}
-              {STATUS[x.status].label.toLowerCase()}
+              Fatura de {monthTitle(x.bill).toLowerCase()} · {STATUS[x.status].label.toLowerCase()}
             </option>
           ))}
         </select>
@@ -243,17 +195,12 @@ function Summary({ b, today }: { b: CardBill; today: string }) {
     if (b.closes_on) {
       const d = daysBetween(today, b.closes_on);
       const close = `${b.closes_estimated ? "fecha por volta de" : "fecha em"} ${dayMonth(b.closes_on)}`;
-      parts.push(
-        d > 0 ? `${close} (faltam ${d} ${d === 1 ? "dia" : "dias"})` : close,
-      );
+      parts.push(d > 0 ? `${close} (faltam ${d} ${d === 1 ? "dia" : "dias"})` : close);
     }
     if (b.due_date) parts.push(`vence em ${dayMonth(b.due_date)}`);
     when = parts.join(" · ");
   } else if (b.status === "closed") {
-    when = [
-      b.closes_on && `fechou em ${dayMonth(b.closes_on)}`,
-      b.due_date && `venceu em ${dayMonth(b.due_date)}`,
-    ]
+    when = [b.closes_on && `fechou em ${dayMonth(b.closes_on)}`, b.due_date && `venceu em ${dayMonth(b.due_date)}`]
       .filter(Boolean)
       .join(" · ");
   } else if (b.due_date) {
@@ -271,34 +218,21 @@ function Summary({ b, today }: { b: CardBill; today: string }) {
             Fatura de {monthName(b.bill!)}
             <Badge tone={st.tone}>{st.label}</Badge>
           </p>
-          <p className="num mt-1 text-[34px] leading-tight font-bold tracking-tight">
-            {brl(t.total)}
-          </p>
-          {when && (
-            <p className="mt-1 text-sm text-muted first-letter:uppercase">
-              {when}
-            </p>
-          )}
+          <p className="num mt-1 text-[34px] leading-tight font-bold tracking-tight">{brl(t.total)}</p>
+          {when && <p className="mt-1 text-sm text-muted first-letter:uppercase">{when}</p>}
         </div>
         <ul className="flex flex-col gap-1.5 text-sm sm:ml-auto sm:text-right">
           {diff != null && b.previous && (
             <li>
-              <span
-                className={`num font-semibold ${diff > 0 ? "text-neg" : "text-pos"}`}
-              >
+              <span className={`num font-semibold ${diff > 0 ? "text-neg" : "text-pos"}`}>
                 {brl(diff)} {diff > 0 ? "a mais" : "a menos"}
               </span>{" "}
-              <span className="text-muted">
-                que a de {monthName(b.previous.bill)}
-              </span>
+              <span className="text-muted">que a de {monthName(b.previous.bill)}</span>
             </li>
           )}
           {avgDiff != null && b.average != null && (
             <li className="text-muted">
-              Média das últimas {b.average_of}:{" "}
-              <span className="num font-semibold text-fg">
-                {brl(b.average)}
-              </span>
+              Média das últimas {b.average_of}: <span className="num font-semibold text-fg">{brl(b.average)}</span>
               {Math.abs(avgDiff) >= 1 && (
                 <span className={avgDiff > 0 ? "text-neg" : "text-pos"}>
                   {" "}
@@ -318,62 +252,31 @@ function Summary({ b, today }: { b: CardBill; today: string }) {
           role="img"
           aria-label={`Sua parte ${brl(mine)}, de outras pessoas ${brl(others)}`}
         >
-          {mine > 0 && (
-            <div
-              style={{ width: `${(mine / sum) * 100}%`, background: MINE }}
-            />
-          )}
-          {others > 0 && (
-            <div
-              style={{ width: `${(others / sum) * 100}%`, background: OTHERS }}
-            />
-          )}
+          {mine > 0 && <div style={{ width: `${(mine / sum) * 100}%`, background: MINE }} />}
+          {others > 0 && <div style={{ width: `${(others / sum) * 100}%`, background: OTHERS }} />}
         </div>
         <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          <Swatch
-            color={MINE}
-            label="Sua parte"
-            value={`${brl(t.mine)} · ${pct(mine / sum)}`}
-          />
-          <Swatch
-            color={OTHERS}
-            label="De outras pessoas"
-            value={`${brl(b.others)} · ${pct(others / sum)}`}
-          />
+          <Swatch color={MINE} label="Sua parte" value={`${brl(t.mine)} · ${pct(mine / sum)}`} />
+          <Swatch color={OTHERS} label="De outras pessoas" value={`${brl(b.others)} · ${pct(others / sum)}`} />
         </div>
       </div>
 
       {b.status === "open" && (
-        <p className="mt-4 text-xs text-faint">
-          Ainda aberta: compras feitas até o fechamento entram nesta fatura.
-        </p>
+        <p className="mt-4 text-xs text-faint">Ainda aberta: compras feitas até o fechamento entram nesta fatura.</p>
       )}
       {b.status === "future" && (
         <p className="mt-4 text-xs text-faint">
-          Por enquanto só tem parcelas de compras já feitas; compras novas ainda
-          vão entrar.
+          Por enquanto só tem parcelas de compras já feitas; compras novas ainda vão entrar.
         </p>
       )}
     </Card>
   );
 }
 
-function Swatch({
-  color,
-  label,
-  value,
-}: {
-  color: string;
-  label: string;
-  value: string;
-}) {
+function Swatch({ color, label, value }: { color: string; label: string; value: string }) {
   return (
     <span className="flex items-center gap-2">
-      <span
-        className="inline-block size-2.5 rounded-sm"
-        style={{ background: color }}
-        aria-hidden="true"
-      />
+      <span className="inline-block size-2.5 rounded-sm" style={{ background: color }} aria-hidden="true" />
       <span className="text-muted">{label}</span>
       <span className="num font-semibold">{value}</span>
     </span>
@@ -386,28 +289,17 @@ function Kpis({ b }: { b: CardBill }) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Kpi label="Compras à vista" value={brl(t.one_time)}>
-        {t.fees > 0 ? (
-          <>Inclui {brl(t.fees)} de IOF, juros ou tarifas</>
-        ) : (
-          "Compras de uma vez só"
-        )}
+        {t.fees > 0 ? <>Inclui {brl(t.fees)} de IOF, juros ou tarifas</> : "Compras de uma vez só"}
       </Kpi>
       <Kpi label="Parcelas" value={brl(inst)}>
         {brl(t.old_installments)} de compras antigas
-        {t.new_installments > 0 && (
-          <> · {brl(t.new_installments)} de parcelamentos novos</>
-        )}
+        {t.new_installments > 0 && <> · {brl(t.new_installments)} de parcelamentos novos</>}
       </Kpi>
-      <Kpi
-        label="Estornos e créditos"
-        value={t.credits ? `− ${brl(t.credits)}` : brl(0)}
-      >
+      <Kpi label="Estornos e créditos" value={t.credits ? `− ${brl(t.credits)}` : brl(0)}>
         Já descontados do total
       </Kpi>
       <Kpi label="Lançamentos" value={String(t.count)}>
-        {t.first_day && t.last_day
-          ? `De ${dayMonth(t.first_day)} a ${dayMonth(t.last_day)}`
-          : null}
+        {t.first_day && t.last_day ? `De ${dayMonth(t.first_day)} a ${dayMonth(t.last_day)}` : null}
       </Kpi>
     </div>
   );
@@ -451,9 +343,7 @@ function WhoPays({ b }: { b: CardBill }) {
           <li key={r.name} className="text-sm">
             <div className="flex items-baseline justify-between gap-3">
               <span className="truncate">{r.name}</span>
-              <span className="num shrink-0 font-semibold">
-                {brl(r.amount)}
-              </span>
+              <span className="num shrink-0 font-semibold">{brl(r.amount)}</span>
             </div>
             <div className="mt-1 h-1.5 rounded-full bg-surface-2">
               <div
@@ -469,8 +359,7 @@ function WhoPays({ b }: { b: CardBill }) {
       </ul>
       {b.others > 0 && (
         <p className="mt-4 text-xs text-muted">
-          Você paga a fatura inteira ao banco; {brl(b.others)} são de outras
-          pessoas e não contam nos seus gastos.
+          Você paga a fatura inteira ao banco; {brl(b.others)} são de outras pessoas e não contam nos seus gastos.
         </p>
       )}
     </Card>
@@ -482,13 +371,7 @@ function WhoPays({ b }: { b: CardBill }) {
 const H_BARS = 180;
 const PAD = { top: 10, right: 8, bottom: 22, left: 56 };
 
-function BillBars({
-  bills,
-  selected,
-}: {
-  bills: BillPoint[];
-  selected: string;
-}) {
+function BillBars({ bills, selected }: { bills: BillPoint[]; selected: string }) {
   const { ref, width } = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const H = PAD.top + H_BARS + PAD.bottom;
@@ -499,13 +382,9 @@ function BillBars({
   const y = (v: number) => PAD.top + H_BARS - (v / top) * H_BARS;
   const hv = hover !== null ? bills[hover] : null;
   // rótulos: "jan/27" com espaço; "jan" apertado; no celular, um sim um não (a escolhida sempre)
-  const label = (ym: string) =>
-    band >= 44 ? monthShort(ym) : monthShort(ym).slice(0, 3);
+  const label = (ym: string) => (band >= 44 ? monthShort(ym) : monthShort(ym).slice(0, 3));
   const selIdx = bills.findIndex((x) => x.bill === selected);
-  const showLabel = (i: number) =>
-    band >= 26 ||
-    i === selIdx ||
-    ((i - selIdx) % 2 === 0 && Math.abs(i - selIdx) > 1);
+  const showLabel = (i: number) => band >= 26 || i === selIdx || ((i - selIdx) % 2 === 0 && Math.abs(i - selIdx) > 1);
 
   return (
     <div ref={ref} className="relative">
@@ -520,22 +399,8 @@ function BillBars({
       >
         {ticks.map((t) => (
           <g key={t}>
-            <line
-              x1={PAD.left}
-              x2={width - PAD.right}
-              y1={y(t)}
-              y2={y(t)}
-              stroke="var(--border)"
-              strokeWidth={1}
-            />
-            <text
-              x={PAD.left - 8}
-              y={y(t)}
-              dy="0.32em"
-              textAnchor="end"
-              fontSize={11}
-              fill="var(--faint)"
-            >
+            <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeWidth={1} />
+            <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill="var(--faint)">
               {brlCompact(t)}
             </text>
           </g>
@@ -545,40 +410,14 @@ function BillBars({
           const others = Math.max(0, x.total - mine);
           const bx = PAD.left + i * band + (band - barW) / 2;
           const isSel = x.bill === selected;
-          const op =
-            x.status === "future"
-              ? 0.45
-              : hover === null || hover === i || isSel
-                ? 1
-                : 0.6;
+          const op = x.status === "future" ? 0.45 : hover === null || hover === i || isSel ? 1 : 0.6;
           const hMine = y(0) - y(mine);
           const hOthers = y(0) - y(others);
           return (
-            <g
-              key={x.bill}
-              opacity={op}
-              style={{ transition: "opacity 120ms" }}
-            >
+            <g key={x.bill} opacity={op} style={{ transition: "opacity 120ms" }}>
               {/* sua parte embaixo; a de outras pessoas em cima, separada por 2px */}
-              <path
-                d={
-                  others > 0
-                    ? squareBar(bx, y(mine), barW, hMine)
-                    : topRoundedBar(bx, y(mine), barW, hMine)
-                }
-                fill={MINE}
-              />
-              {others > 0 && (
-                <path
-                  d={topRoundedBar(
-                    bx,
-                    y(mine) - hOthers - (mine > 0 ? 2 : 0),
-                    barW,
-                    hOthers,
-                  )}
-                  fill={OTHERS}
-                />
-              )}
+              <path d={others > 0 ? squareBar(bx, y(mine), barW, hMine) : topRoundedBar(bx, y(mine), barW, hMine)} fill={MINE} />
+              {others > 0 && <path d={topRoundedBar(bx, y(mine) - hOthers - (mine > 0 ? 2 : 0), barW, hOthers)} fill={OTHERS} />}
               {showLabel(i) && (
                 <text
                   x={bx + barW / 2}
@@ -591,16 +430,7 @@ function BillBars({
                   {label(x.bill)}
                 </text>
               )}
-              {isSel && (
-                <rect
-                  x={bx}
-                  y={H - 3}
-                  width={barW}
-                  height={2}
-                  rx={1}
-                  fill="var(--accent)"
-                />
-              )}
+              {isSel && <rect x={bx} y={H - 3} width={barW} height={2} rx={1} fill="var(--accent)" />}
             </g>
           );
         })}
@@ -625,25 +455,15 @@ function BillBars({
         <div
           className="pointer-events-none absolute top-0 z-10 w-56 rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs shadow-lg"
           style={{
-            left: Math.min(
-              Math.max(PAD.left + hover * band + band / 2 - 112, 0),
-              width - 224,
-            ),
+            left: Math.min(Math.max(PAD.left + hover * band + band / 2 - 112, 0), width - 224),
           }}
         >
           <p className="mb-1 font-semibold">
             Fatura de {monthName(hv.bill)}
-            <span className="font-normal text-muted">
-              {" "}
-              · {STATUS[hv.status].label.toLowerCase()}
-            </span>
+            <span className="font-normal text-muted"> · {STATUS[hv.status].label.toLowerCase()}</span>
           </p>
           <TipRow color={MINE} label="Sua parte" value={brl(hv.mine)} />
-          <TipRow
-            color={OTHERS}
-            label="De outras pessoas"
-            value={brl(Math.max(0, hv.total - hv.mine))}
-          />
+          <TipRow color={OTHERS} label="De outras pessoas" value={brl(Math.max(0, hv.total - hv.mine))} />
           <p className="mt-1 flex justify-between gap-3 border-t border-line pt-1">
             <span className="text-muted">Total</span>
             <span className="num font-semibold">{brl(hv.total)}</span>
@@ -658,22 +478,11 @@ function squareBar(x: number, y: number, w: number, h: number) {
   return h > 0 && w > 0 ? `M${x},${y}h${w}v${h}h${-w}Z` : "";
 }
 
-function TipRow({
-  color,
-  label,
-  value,
-}: {
-  color: string;
-  label: string;
-  value: string;
-}) {
+function TipRow({ color, label, value }: { color: string; label: string; value: string }) {
   return (
     <p className="flex items-center justify-between gap-3">
       <span className="flex items-center gap-1.5 text-muted">
-        <span
-          className="inline-block size-2.5 rounded-sm"
-          style={{ background: color }}
-        />
+        <span className="inline-block size-2.5 rounded-sm" style={{ background: color }} />
         {label}
       </span>
       <span className="num font-semibold">{value}</span>
@@ -685,17 +494,11 @@ function Legend() {
   return (
     <span className="flex flex-wrap items-center gap-3 text-xs">
       <span className="flex items-center gap-1.5">
-        <span
-          className="inline-block size-2.5 rounded-sm"
-          style={{ background: MINE }}
-        />
+        <span className="inline-block size-2.5 rounded-sm" style={{ background: MINE }} />
         Sua parte
       </span>
       <span className="flex items-center gap-1.5">
-        <span
-          className="inline-block size-2.5 rounded-sm"
-          style={{ background: OTHERS }}
-        />
+        <span className="inline-block size-2.5 rounded-sm" style={{ background: OTHERS }} />
         De outras pessoas
       </span>
     </span>
@@ -704,11 +507,7 @@ function Legend() {
 
 function ClearCategory({ onClear }: { onClear: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClear}
-      className="text-accent hover:underline"
-    >
+    <button type="button" onClick={onClear} className="text-accent hover:underline">
       Limpar filtro
     </button>
   );
@@ -738,47 +537,35 @@ function TxList({
   onOpen: (t: Transaction) => void;
 }) {
   const rows = useMemo(() => {
-    const counts = (t: Transaction) =>
-      t.kind === "expense" || t.kind === "refund";
+    const counts = (t: Transaction) => t.kind === "expense" || t.kind === "refund";
     const list = b.transactions.filter((t) => {
-      if (filter === "mine" && (!counts(t) || (t.my_share ?? 1) <= 0))
-        return false;
-      if (
-        filter === "others" &&
-        t.kind !== "not_mine" &&
-        !(t.splits ?? []).length
-      )
-        return false;
-      if (filter === "installments" && !(t.installments && t.installments > 1))
-        return false;
+      if (filter === "mine" && (!counts(t) || (t.my_share ?? 1) <= 0)) return false;
+      if (filter === "others" && t.kind !== "not_mine" && !(t.splits ?? []).length) return false;
+      if (filter === "installments" && !(t.installments && t.installments > 1)) return false;
       if (category && (t.category !== category || !counts(t))) return false;
       return true;
     });
-    return [...list].sort((x, y) =>
-      byValue
-        ? Math.abs(y.amount) - Math.abs(x.amount)
-        : y.date.localeCompare(x.date),
-    );
+    return [...list].sort((x, y) => (byValue ? Math.abs(y.amount) - Math.abs(x.amount) : y.date.localeCompare(x.date)));
   }, [b.transactions, filter, category, byValue]);
-  const sum = rows.reduce(
-    (s, t) => s + (t.type === "CREDIT" ? -1 : 1) * Math.abs(t.amount),
-    0,
-  );
-  const catLabel = category
-    ? b.by_category.find((c) => c.category === category)?.category_label
-    : null;
+  // Soma do que o filtro mostra: num valor dividido, "Só minhas" soma só a sua parte e
+  // "De outras pessoas" só a dos outros — a mesma compra não conta cheia nas duas listas.
+  const share = (t: Transaction) => {
+    const mine = t.kind === "expense" || t.kind === "refund" ? (t.my_share ?? 1) : 0;
+    if (filter === "mine" || category) return mine;
+    if (filter === "others") return 1 - mine;
+    return 1;
+  };
+  const sum = rows.reduce((s, t) => s + (t.type === "CREDIT" ? -1 : 1) * Math.abs(t.amount) * share(t), 0);
+  const sumLabel = filter === "mine" || category ? "sua parte" : filter === "others" ? "parte dos outros" : "total";
+  const catLabel = category ? b.by_category.find((c) => c.category === category)?.category_label : null;
   const chip = (on: boolean) =>
     `min-h-8 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap ${
-      on
-        ? "border-accent bg-accent-soft text-accent"
-        : "border-line text-muted hover:text-fg"
+      on ? "border-accent bg-accent-soft text-accent" : "border-line text-muted hover:text-fg"
     }`;
 
   return (
     <Card>
-      <CardTitle aside={`${rows.length} · ${brl(sum)}`}>
-        Lançamentos da fatura
-      </CardTitle>
+      <CardTitle aside={`${rows.length} lançamentos · ${sumLabel} ${brl(sum)}`}>Lançamentos da fatura</CardTitle>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {FILTERS.map((f) => (
           <button
@@ -792,31 +579,16 @@ function TxList({
           </button>
         ))}
         {catLabel && (
-          <button
-            type="button"
-            className={chip(true)}
-            onClick={clearCategory}
-            aria-label={`Remover filtro ${catLabel}`}
-          >
+          <button type="button" className={chip(true)} onClick={clearCategory} aria-label={`Remover filtro ${catLabel}`}>
             {catLabel} ×
           </button>
         )}
         <span className="ml-auto flex items-center gap-1 text-[13px]">
           <span className="text-muted">Ordenar:</span>
-          <button
-            type="button"
-            aria-pressed={!byValue}
-            className={chip(!byValue)}
-            onClick={() => setByValue(false)}
-          >
+          <button type="button" aria-pressed={!byValue} className={chip(!byValue)} onClick={() => setByValue(false)}>
             Data
           </button>
-          <button
-            type="button"
-            aria-pressed={byValue}
-            className={chip(byValue)}
-            onClick={() => setByValue(true)}
-          >
+          <button type="button" aria-pressed={byValue} className={chip(byValue)} onClick={() => setByValue(true)}>
             Valor
           </button>
         </span>
@@ -824,21 +596,15 @@ function TxList({
       {rows.length ? (
         <ul className="divide-y divide-line">
           {rows.map((t) => (
-            <TransactionRow
-              key={t.id}
-              t={t}
-              today={today}
-              compact
-              onOpen={onOpen}
-            />
+            <TransactionRow key={t.id} t={t} today={today} compact onOpen={onOpen} />
           ))}
         </ul>
       ) : (
         <p className="py-6 text-sm text-muted">Nada com esse filtro.</p>
       )}
       <p className="mt-3 text-xs text-faint">
-        Clique num lançamento para mudar a categoria, dividir com alguém ou
-        marcar que não é seu. O pagamento da fatura anterior não aparece aqui.
+        Clique num lançamento para mudar a categoria, dividir com alguém ou marcar que não é seu. O pagamento da fatura anterior
+        não aparece aqui.
       </p>
     </Card>
   );
