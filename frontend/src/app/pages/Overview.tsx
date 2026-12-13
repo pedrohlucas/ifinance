@@ -279,7 +279,15 @@ function CardPanel({ card }: { card: CardSummary }) {
   const billMonth = card.open_bill_month ? monthName(card.open_bill_month) : null;
   return (
     <Card>
-      <CardTitle>Cartão de crédito</CardTitle>
+      <CardTitle
+        aside={
+          <a href={PATHS.bill} className="text-accent hover:underline">
+            Analisar fatura
+          </a>
+        }
+      >
+        Cartão de crédito
+      </CardTitle>
       <p className="text-sm text-muted">Fatura atual{billMonth ? ` (vence em ${billMonth})` : ""}</p>
       <p className="num text-[26px] font-bold tracking-tight">{brl(card.open_bill)}</p>
       <dl className="mt-4 flex flex-col gap-2 text-sm">

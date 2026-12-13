@@ -40,6 +40,8 @@ export type BudgetItem = Schemas["BudgetItem"];
 export type ReserveGoal = Schemas["ReserveGoal"];
 export type Subscriptions = Schemas["Subscriptions"];
 export type Subscription = Schemas["Subscription"];
+export type CardBill = Schemas["CardBill"];
+export type BillPoint = Schemas["BillPoint"];
 
 export interface TransactionQuery {
   month?: string;
@@ -107,6 +109,7 @@ export const api = {
   setReserve: (target_months: number, deadline: string) =>
     request<ReserveGoal>("/api/reserve", { method: "PUT", body: JSON.stringify({ target_months, deadline }) }),
   subscriptions: () => request<Subscriptions>("/api/subscriptions"),
+  cardBill: (bill?: string) => request<CardBill>(`/api/card-bill${qs({ bill })}`),
   portfolio: () => request<Portfolio>("/api/portfolio"),
   sync: () => request<SyncResponse>("/api/sync", { method: "POST" }),
   connectToken: (itemId?: string) =>

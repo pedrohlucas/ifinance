@@ -206,6 +206,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/card-bill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Card Bill
+         * @description Uma fatura do cartão (AAAA-MM = mês do vencimento). Sem `bill`, a fatura aberta.
+         */
+        get: operations["get_card_bill_api_card_bill_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/people": {
         parameters: {
             query?: never;
@@ -553,6 +573,49 @@ export interface components {
             /** Available Credit */
             available_credit: number | null;
         };
+        /** BillPoint */
+        BillPoint: {
+            /** Bill */
+            bill: string;
+            /** Total */
+            total: number;
+            /** Mine */
+            mine: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "closed" | "open" | "future";
+        };
+        /** BillTotals */
+        BillTotals: {
+            /** Total */
+            total: number;
+            /** Charges */
+            charges: number;
+            /** Credits */
+            credits: number;
+            /** Mine */
+            mine: number;
+            /** Not Mine */
+            not_mine: number;
+            /** Split Others */
+            split_others: number;
+            /** New Installments */
+            new_installments: number;
+            /** Old Installments */
+            old_installments: number;
+            /** One Time */
+            one_time: number;
+            /** Fees */
+            fees: number;
+            /** Count */
+            count: number;
+            /** First Day */
+            first_day: string | null;
+            /** Last Day */
+            last_day: string | null;
+        };
         /** BudgetIn */
         BudgetIn: {
             /** Category */
@@ -610,6 +673,63 @@ export interface components {
             not_duplicate?: boolean | null;
             /** Split Shares */
             split_shares?: components["schemas"]["SplitShare"][] | null;
+        };
+        /**
+         * CardBill
+         * @description Uma fatura do cartão para analisar. Sem `bill` na consulta, vem a fatura aberta.
+         */
+        CardBill: {
+            /** Has Card */
+            has_card: boolean;
+            /** Bill */
+            bill: string | null;
+            /** Open Bill */
+            open_bill: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "closed" | "open" | "future";
+            /** Bills */
+            bills: components["schemas"]["BillPoint"][];
+            /** Due Date */
+            due_date?: string | null;
+            /** Closes On */
+            closes_on?: string | null;
+            /**
+             * Closes Estimated
+             * @default false
+             */
+            closes_estimated: boolean;
+            totals?: components["schemas"]["BillTotals"] | null;
+            /**
+             * Others
+             * @default 0
+             */
+            others: number;
+            previous?: components["schemas"]["BillPoint"] | null;
+            /** Average */
+            average?: number | null;
+            /**
+             * Average Of
+             * @default 0
+             */
+            average_of: number;
+            /**
+             * By Category
+             * @default []
+             */
+            by_category: components["schemas"]["CategoryTotal"][];
+            /**
+             * People
+             * @default []
+             */
+            people: components["schemas"]["PersonAmount"][];
+            /**
+             * Transactions
+             * @default []
+             */
+            transactions: components["schemas"]["Transaction"][];
         };
         /** CardSummary */
         CardSummary: {
@@ -820,6 +940,13 @@ export interface components {
             transaction_id?: string | null;
             /** Note */
             note?: string | null;
+        };
+        /** PersonAmount */
+        PersonAmount: {
+            /** Person */
+            person: string;
+            /** Amount */
+            amount: number;
         };
         /** PersonBalance */
         PersonBalance: {
@@ -1680,6 +1807,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Plan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_card_bill_api_card_bill_get: {
+        parameters: {
+            query?: {
+                /** @description AAAA-MM */
+                bill?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardBill"];
                 };
             };
             /** @description Validation Error */

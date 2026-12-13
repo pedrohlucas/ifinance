@@ -4,6 +4,7 @@ export type Route =
   | "overview"
   | "year"
   | "transactions"
+  | "bill"
   | "review"
   | "plan"
   | "people"
@@ -15,6 +16,7 @@ const ROUTES: Record<string, Route> = {
   "/": "overview",
   "/ano": "year",
   "/transacoes": "transactions",
+  "/fatura": "bill",
   "/revisar": "review",
   "/planejar": "plan",
   "/simular": "plan", // link antigo: abre o Planejar na aba da compra
@@ -27,6 +29,7 @@ export const PATHS: Record<Route, string> = {
   overview: "#/",
   year: "#/ano",
   transactions: "#/transacoes",
+  bill: "#/fatura",
   review: "#/revisar",
   plan: "#/planejar",
   people: "#/pessoas",

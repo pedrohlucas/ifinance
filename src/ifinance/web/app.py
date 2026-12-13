@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from .. import db, planning, portfolio, reports
+from .. import bills, db, planning, portfolio, reports
 from ..categories import PT as CATEGORY_PT
 from ..categories import label as category_label
 from ..config import Settings
@@ -188,6 +188,16 @@ def create_app(settings: Settings | None = None, client: PluggyClient | None = N
     def get_plan(ahead: Annotated[int, Query(ge=1, le=36)] = 12):
         """Base para simular uma compra parcelada: parcelas já assumidas e médias de renda/gasto."""
         return reports.plan(cx(), ahead)
+
+    @app.get("/api/card-bill", response_model=S.CardBill)
+    def get_card_bill(bill: Month = None):
+        """Uma fatura do cartão (AAAA-MM = mês do vencimento). Sem `bill`, a fatura aberta."""
+        res = bills.card_bill(cx(), bill)
+        for c in res.get("by_category", []):
+            c["category_label"] = category_label(c["category"])
+        for t in res["transactions"]:
+            t["category_label"] = category_label(t["category"])
+        return res
 
     @app.get("/api/people", response_model=list[S.PersonTotal])
     def people(period: Period = None):

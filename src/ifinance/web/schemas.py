@@ -473,3 +473,51 @@ class Plan(BaseModel):
     credit_limit: float
     available_credit: float
     has_card: bool
+
+
+class BillPoint(BaseModel):
+    bill: str  # AAAA-MM: mês em que a fatura vence
+    total: float  # compras − estornos (o que você paga ao banco)
+    mine: float  # a sua parte disso
+    status: Literal["closed", "open", "future"]
+
+
+class BillTotals(BaseModel):
+    total: float
+    charges: float
+    credits: float  # estornos e créditos
+    mine: float
+    not_mine: float
+    split_others: float  # parte das outras pessoas nas divisões
+    new_installments: float  # 1ª parcela de compras parceladas
+    old_installments: float  # parcelas de compras de faturas anteriores
+    one_time: float  # compras à vista
+    fees: float  # IOF, juros, multas, tarifas
+    count: int
+    first_day: str | None
+    last_day: str | None
+
+
+class PersonAmount(BaseModel):
+    person: str
+    amount: float
+
+
+class CardBill(BaseModel):
+    """Uma fatura do cartão para analisar. Sem `bill` na consulta, vem a fatura aberta."""
+    has_card: bool
+    bill: str | None
+    open_bill: str | None
+    status: Literal["closed", "open", "future"]
+    bills: list[BillPoint]
+    due_date: str | None = None
+    closes_on: str | None = None
+    closes_estimated: bool = False
+    totals: BillTotals | None = None
+    others: float = 0
+    previous: BillPoint | None = None
+    average: float | None = None  # média das últimas faturas fechadas
+    average_of: int = 0
+    by_category: list[CategoryTotal] = []
+    people: list[PersonAmount] = []
+    transactions: list[Transaction] = []

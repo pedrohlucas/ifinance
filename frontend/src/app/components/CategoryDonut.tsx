@@ -29,7 +29,21 @@ function arc(r0: number, r1: number, a0: number, a1: number): string {
  * legenda ao lado com valor e % (a rosca dá a proporção; a legenda dá os números para comparar).
  * Passar o mouse (ou focar) numa fatia ou linha destaca as duas; clicar abre as transações.
  */
-export function CategoryDonut({ data, month }: { data: Cat[]; month: string }) {
+export function CategoryDonut({
+  data,
+  month,
+  onSelect,
+  totalLabel = "Total do mês",
+  selected,
+}: {
+  data: Cat[];
+  month?: string;
+  /** Em vez de abrir Transações, avisa quem usa (ex.: filtrar a lista da fatura). */
+  onSelect?: (category: string) => void;
+  totalLabel?: string;
+  /** Categoria escolhida fora daqui: fica destacada. */
+  selected?: string | null;
+}) {
   const [active, setActive] = useState<number | null>(null);
   const total = data.reduce((s, c) => s + Math.max(0, c.total), 0);
   if (!total) return <p className="py-6 text-sm text-muted">Sem gastos neste mês.</p>;
@@ -54,8 +68,14 @@ export function CategoryDonut({ data, month }: { data: Cat[]; month: string }) {
     return { a0, a1 };
   });
 
-  const shown = active !== null ? slices[active] : null;
-  const open = (c: Cat) => c.category && go("transactions", { categoria: c.category, mes: month, tipo: "expense" });
+  const open = (c: Cat) => {
+    if (!c.category) return;
+    if (onSelect) onSelect(c.category);
+    else go("transactions", { categoria: c.category, ...(month ? { mes: month } : {}), tipo: "expense" });
+  };
+  const picked = selected ? slices.findIndex((s) => s.category === selected) : -1;
+  const lit = active ?? (picked >= 0 ? picked : null);
+  const shown = lit !== null ? slices[lit] : null;
 
   return (
     <div className="grid items-center gap-6 sm:grid-cols-[200px_minmax(0,1fr)]">
@@ -68,7 +88,7 @@ export function CategoryDonut({ data, month }: { data: Cat[]; month: string }) {
       >
         {slices.map((s, i) => {
           const { a0, a1 } = arcs[i]!;
-          const on = active === i;
+          const on = lit === i;
           return (
             <path
               key={s.category_label}
@@ -77,7 +97,7 @@ export function CategoryDonut({ data, month }: { data: Cat[]; month: string }) {
               stroke="var(--surface)"
               strokeWidth={2}
               strokeLinejoin="round"
-              opacity={active === null || on ? 1 : 0.4}
+              opacity={lit === null || on ? 1 : 0.4}
               className={s.category ? "cursor-pointer" : ""}
               style={{ transition: "opacity 120ms, d 120ms" }}
               onPointerEnter={() => setActive(i)}
@@ -88,7 +108,7 @@ export function CategoryDonut({ data, month }: { data: Cat[]; month: string }) {
           );
         })}
         <text x={C} y={C - 12} textAnchor="middle" fontSize={11} fill="var(--muted)">
-          {shown ? (shown.category_label.length > 20 ? `${shown.category_label.slice(0, 19)}…` : shown.category_label) : "Total do mês"}
+          {shown ? (shown.category_label.length > 20 ? `${shown.category_label.slice(0, 19)}…` : shown.category_label) : totalLabel}
         </text>
         <text x={C} y={C + 10} textAnchor="middle" fontSize={19} fontWeight={700} fill="var(--text)" className="num">
           {brl(shown ? shown.total : total)}
@@ -109,8 +129,8 @@ export function CategoryDonut({ data, month }: { data: Cat[]; month: string }) {
             </>
           );
           const cls = `flex w-full items-center gap-3 rounded-lg px-2 py-2 text-sm transition-opacity ${
-            active !== null && active !== i ? "opacity-50" : ""
-          } ${active === i ? "bg-surface-2" : ""}`;
+            lit !== null && lit !== i ? "opacity-50" : ""
+          } ${lit === i ? "bg-surface-2" : ""}`;
           return (
             <li key={s.category_label}>
               {s.category ? (
@@ -121,7 +141,7 @@ export function CategoryDonut({ data, month }: { data: Cat[]; month: string }) {
                   onFocus={() => setActive(i)}
                   onBlur={() => setActive(null)}
                   onClick={() => open(s)}
-                  title="Ver transações desta categoria"
+                  title={onSelect ? "Filtrar por esta categoria" : "Ver transações desta categoria"}
                 >
                   {body}
                 </button>

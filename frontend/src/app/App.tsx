@@ -3,6 +3,7 @@ import { Icon, type IconName } from "./components/Icon";
 import { api, type Status } from "./lib/api";
 import { localToday, monthTitle } from "./lib/format";
 import { PATHS, useRoute, useTheme, type Route } from "./lib/hooks";
+import { Bill } from "./pages/Bill";
 import { Connections } from "./pages/Connections";
 import { Duplicates } from "./pages/Duplicates";
 import { Investments } from "./pages/Investments";
@@ -13,19 +14,22 @@ import { Review } from "./pages/Review";
 import { Transactions } from "./pages/Transactions";
 import { Year } from "./pages/Year";
 
-const NAV: { route: Route; label: string; icon: IconName }[] = [
-  { route: "overview", label: "Visão geral", icon: "overview" },
+// `short`: rótulo da barra inferior do celular (7 itens em ~375px)
+const NAV: { route: Route; label: string; short?: string; icon: IconName }[] = [
+  { route: "overview", label: "Visão geral", short: "Início", icon: "overview" },
   { route: "year", label: "Ano", icon: "year" },
-  { route: "transactions", label: "Transações", icon: "transactions" },
+  { route: "transactions", label: "Transações", short: "Extrato", icon: "transactions" },
+  { route: "bill", label: "Fatura", icon: "card" },
   { route: "review", label: "Revisar", icon: "review" },
   { route: "plan", label: "Planejar", icon: "plan" },
-  { route: "investments", label: "Investimentos", icon: "investments" },
+  { route: "investments", label: "Investimentos", short: "Investir", icon: "investments" },
 ];
 
 const TITLES: Record<Route, string> = {
   overview: "Visão geral",
   year: "Seu ano",
   transactions: "Transações",
+  bill: "Fatura do cartão",
   review: "Revisar transações",
   plan: "Planejar",
   people: "Acerto de contas",
@@ -227,6 +231,8 @@ export function App() {
             <Year ctx={ctx} />
           ) : route === "transactions" ? (
             <Transactions ctx={ctx} params={params} />
+          ) : route === "bill" ? (
+            <Bill ctx={ctx} params={params} />
           ) : route === "review" ? (
             <Review ctx={ctx} />
           ) : route === "plan" ? (
@@ -246,7 +252,7 @@ export function App() {
       {/* barra inferior (celular) */}
       <nav
         aria-label="Principal"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-7 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {NAV.map((n) => (
           <a
@@ -257,7 +263,7 @@ export function App() {
             title={n.label}
           >
             <Icon name={n.icon} />
-            <span className="max-w-full truncate px-0.5">{n.label === "Investimentos" ? "Investir" : n.label}</span>
+            <span className="max-w-full truncate px-0.5">{n.short ?? n.label}</span>
             {n.route === "review" && !!toReview && (
               <span className="absolute top-1 left-1/2 ml-1.5 rounded-full bg-accent px-1 text-[9px] leading-[14px] font-bold text-white">
                 {toReview > 99 ? "99+" : toReview}
